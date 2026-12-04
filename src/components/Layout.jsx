@@ -1,25 +1,39 @@
 import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { BrandLogo } from '@/components/BrandLogo'
 import {
+  BrandLogo,
   CheckSquareIcon,
   CloseIcon,
   HomeIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
+  SparklesIcon,
+  UploadCloudIcon,
   UsersIcon,
 } from '@/components/Icons'
-import { cn } from '@/lib/utils'
+import { clearSession, cn, getStoredUser } from '@/lib/api'
 
 const MENU_ITEMS = [
   { label: 'Home', to: '/', icon: HomeIcon },
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboardIcon },
   { label: 'Task', to: '/tasks', icon: CheckSquareIcon },
+  { label: 'Files', to: '/files', icon: UploadCloudIcon },
   { label: 'Team', to: '/team', icon: UsersIcon },
+  { label: 'AI', to: '/ai', icon: SparklesIcon },
 ]
 
-function SidebarContent({ onNavigate, onSignout }) {
+function getInitials(name, email) {
+  const src = (name || email || 'U').trim().split(/\s+/)
+  return src.length >= 2
+    ? `${src[0][0]}${src[1][0]}`.toUpperCase()
+    : src[0].slice(0, 2).toUpperCase()
+}
+
+function SidebarContent({ user, onNavigate, onSignout }) {
+  const displayName = user?.fullName || user?.email?.split('@')[0] || 'User'
+  const displayEmail = user?.email || 'member@pulseworks.ai'
+
   return (
     <div className="flex h-full flex-col justify-between bg-[var(--pw-sidebar)] px-4 py-6">
       <div className="space-y-8">
@@ -53,7 +67,24 @@ function SidebarContent({ onNavigate, onSignout }) {
         </nav>
       </div>
 
-      <div className="border-t border-[var(--pw-border)] pt-4">
+      <div className="space-y-3 border-t border-[var(--pw-border)] pt-4">
+        <div className="flex items-center gap-3 rounded-lg border border-[var(--pw-border)] bg-[var(--pw-surface)]/70 px-3 py-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--pw-primary)] text-xs font-bold text-[var(--pw-primary-fg)]">
+            {getInitials(user?.fullName, user?.email)}
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="truncate text-sm font-semibold text-[var(--pw-text)]">{displayName}</p>
+              {user?.isAdmin && (
+                <span className="shrink-0 rounded-full border border-[var(--pw-primary)]/40 bg-[var(--pw-primary)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pw-primary)]">
+                  Admin
+                </span>
+              )}
+            </div>
+            <p className="truncate text-xs text-[var(--pw-muted)]">{displayEmail}</p>
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={onSignout}
@@ -67,20 +98,23 @@ function SidebarContent({ onNavigate, onSignout }) {
   )
 }
 
-function WorkspaceLayout({ children, title }) {
+export function WorkspaceLayout({ children, title }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const navigate = useNavigate()
+  const user = getStoredUser()
 
   const handleSignout = () => {
     setMobileOpen(false)
-    navigate('/login')
+    clearSession()
+    navigate('/login', { replace: true })
+    window.dispatchEvent(new Event('pw-signout'))
   }
 
   return (
-    <div className="min-h-screen bg-[var(--pw-bg)] text-[var(--pw-text)] lg:flex">
-      <aside className="hidden lg:block lg:w-60 lg:shrink-0 lg:border-r lg:border-[var(--pw-border)] lg:bg-[var(--pw-sidebar)]">
+    <div className="min-h-screen bg-[image:var(--pw-bg-gradient)] text-[var(--pw-text)] lg:flex">
+      <aside className="hidden lg:block lg:w-64 lg:shrink-0 lg:border-r lg:border-[var(--pw-border)] lg:bg-[var(--pw-sidebar)]">
         <div className="sticky top-0 h-screen">
-          <SidebarContent onSignout={handleSignout} />
+          <SidebarContent user={user} onSignout={handleSignout} />
         </div>
       </aside>
 
@@ -99,16 +133,9 @@ function WorkspaceLayout({ children, title }) {
 
         {mobileOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-black/50"
-              onClick={() => setMobileOpen(false)}
-              aria-hidden="true"
-            />
-            <div className="relative z-10 w-60 max-w-[80vw] border-r border-[var(--pw-border)] bg-[var(--pw-sidebar)] shadow-xl">
-              <SidebarContent
-                onNavigate={() => setMobileOpen(false)}
-                onSignout={handleSignout}
-              />
+            <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+            <div className="relative z-10 w-64 max-w-[80vw] border-r border-[var(--pw-border)] bg-[var(--pw-sidebar)] shadow-xl">
+              <SidebarContent user={user} onNavigate={() => setMobileOpen(false)} onSignout={handleSignout} />
             </div>
           </div>
         )}
@@ -127,5 +154,3 @@ function WorkspaceLayout({ children, title }) {
     </div>
   )
 }
-
-export { WorkspaceLayout }

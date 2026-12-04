@@ -1,94 +1,49 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import dotenv from 'dotenv'
 import cors from 'cors'
 import express from 'express'
-import mongoose from 'mongoose'
-import Member from './models/Member.js'
-import Task from './models/Task.js'
-import authRoutes from './routes/authRoutes.js'
-import memberRoutes from './routes/memberRoutes.js'
-import taskRoutes from './routes/taskRoutes.js'
 
-const PORT = 5000
-const MONGO_URI = 'mongodb://localhost:27017/pulseworks_ai'
+dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.env') })
 
+const { connectDB } = await import('./config/db.js')
+const { ensureDefaultAdmin } = await import('./routes/auth.js')
+const { default: routes } = await import('./routes/index.js')
+
+const PORT = process.env.PORT || 5000
 const app = express()
-app.use(cors())
-app.use(express.json())
 
-app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
-    dbState: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-  })
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' https://res.cloudinary.com data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join('; ')
+
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP_HEADER)
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  next()
 })
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }))
+app.use(express.json({ limit: '100kb' }))
+app.use('/api', routes)
 
-app.use('/api/auth', authRoutes)
-app.use('/api/tasks', taskRoutes)
-app.use('/api/members', memberRoutes)
-
-async function seedIfEmpty() {
-  const memberCount = await Member.countDocuments()
-  if (memberCount === 0) {
-    await Member.insertMany([
-      {
-        name: 'Alex Morgan',
-        role: 'Product Lead',
-        email: 'alex@pulseworks.ai',
-        status: 'Active',
-      },
-      {
-        name: 'Priya Nair',
-        role: 'AI Systems Engineer',
-        email: 'priya@pulseworks.ai',
-        status: 'Active',
-      },
-      {
-        name: 'Jordan Lee',
-        role: 'Frontend Developer',
-        email: 'jordan@pulseworks.ai',
-        status: 'Active',
-      },
-      {
-        name: 'Samira Patel',
-        role: 'Operations Manager',
-        email: 'samira@pulseworks.ai',
-        status: 'Active',
-      },
-    ])
-  }
-
-  const taskCount = await Task.countDocuments()
-  if (taskCount === 0) {
-    await Task.insertMany([
-      {
-        title: 'Review AI workflow prompts',
-        description: 'Audit sprint summary prompts and verify output formatting.',
-        priority: 'High',
-        status: 'In Progress',
-        assignee: 'Priya Nair',
-        dueDate: '2026-12-05',
-      },
-      {
-        title: 'Prepare weekly team pulse report',
-        description: 'Compile delivery metrics for engineering and product sync.',
-        priority: 'Medium',
-        status: 'Open',
-        assignee: 'Alex Morgan',
-        dueDate: '2026-12-08',
-      },
-    ])
-  }
-}
-
-mongoose
-  .connect(MONGO_URI)
-  .then(async () => {
-    console.log(`Connected to MongoDB at ${MONGO_URI}`)
-    await seedIfEmpty()
-    app.listen(PORT, () => {
-      console.log(`PulseWorks-AI API running on http://localhost:${PORT}`)
-    })
+connectDB()
+  .then(async (uri) => {
+    console.log(`Connected to MongoDB at ${uri}`)
+    await ensureDefaultAdmin()
+    app.listen(PORT, () => console.log(`PulseWorks-AI API on http://localhost:${PORT}`))
   })
-  .catch((error) => {
-    console.error('MongoDB connection error:', error.message)
+  .catch((err) => {
+    console.error('MongoDB connection error:', err.message)
     process.exit(1)
   })

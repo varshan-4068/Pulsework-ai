@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom'
 import { BoltIcon, ChartPulseIcon, CheckSquareIcon, UsersIcon } from '@/components/Icons'
-import { WorkspaceLayout } from '@/components/WorkspaceLayout'
-import { Button } from '@/components/ui/button'
+import { WorkspaceLayout } from '@/components/Layout'
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card'
+} from '@/components/UI'
 
 function DashboardPage({ tasks, members, dbError }) {
   const highPriorityCount = tasks.filter((t) => t.priority === 'High').length
@@ -37,10 +37,10 @@ function DashboardPage({ tasks, members, dbError }) {
       <div className="flex flex-col gap-4 rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-[var(--pw-text)]">
-            PulseWorks-AI Workspace
+            Workspace Overview
           </h2>
           <p className="mt-1 text-sm text-[var(--pw-muted)]">
-            Track your team&apos;s tasks and manage workflows in one place.
+            Track active tasks, priorities, and team progress.
           </p>
         </div>
         <Button asChild>

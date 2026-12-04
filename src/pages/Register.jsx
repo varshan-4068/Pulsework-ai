@@ -3,18 +3,18 @@ import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { BrandLogo } from '@/components/BrandLogo'
-import { Button } from '@/components/ui/button'
+import { BrandLogo } from '@/components/Icons'
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+  Input,
+  Label,
+} from '@/components/UI'
 import api, { getApiErrorMessage } from '@/lib/api'
 
 const registerSchema = z
@@ -29,7 +29,7 @@ const registerSchema = z
     path: ['confirmPassword'],
   })
 
-function RegisterPage() {
+function RegisterPage({ onAuthSuccess }) {
   const [errorMessage, setErrorMessage] = useState('')
   const navigate = useNavigate()
 
@@ -55,23 +55,24 @@ function RegisterPage() {
         email: data.email,
         password: data.password,
       })
-      navigate('/dashboard', { state: res.data })
+      onAuthSuccess(res.data.token, res.data.user)
+      navigate('/dashboard', { replace: true })
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, 'Unable to create account'))
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--pw-bg)] px-4 py-12 sm:px-6">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[image:var(--pw-bg-gradient)] px-4 py-12 sm:px-6">
       <div className="mb-6">
         <BrandLogo />
       </div>
 
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Create Account</CardTitle>
+          <CardTitle className="text-2xl">Create account</CardTitle>
           <CardDescription>
-            Register for your PulseWorks-AI workspace
+            Set up your workspace account to get started.
           </CardDescription>
         </CardHeader>
 

@@ -6,20 +6,21 @@
 }
 
 :root {
-  --pw-bg: #16161a;
-  --pw-surface: #1e1e24;
-  --pw-sidebar: #131317;
-  --pw-surface-alt: #27272f;
-  --pw-text: #dcdce2;
-  --pw-muted: #9898a6;
-  --pw-border: #2c2c35;
-  --pw-primary: #d4d4dc;
-  --pw-primary-hover: #e4e4ec;
-  --pw-primary-fg: #16161a;
-  --pw-accent: #9ca3af;
-  --pw-danger: #f08a8a;
-  --pw-success: #7dd3a8;
-  --pw-warning: #e9c46a;
+  --pw-bg: #050507;
+  --pw-bg-gradient: linear-gradient(180deg, #050507 0%, #09090d 60%, #101016 100%);
+  --pw-surface: #0e0e13;
+  --pw-sidebar: #040406;
+  --pw-surface-alt: #16161d;
+  --pw-text: #fafafa;
+  --pw-muted: #9ca3af;
+  --pw-border: #202029;
+  --pw-primary: #ffffff;
+  --pw-primary-hover: #e4e4e7;
+  --pw-primary-fg: #050507;
+  --pw-accent: #d4d4d8;
+  --pw-danger: #f87171;
+  --pw-success: #4ade80;
+  --pw-warning: #facc15;
 }
 
 @layer base {
@@ -35,7 +36,8 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: var(--pw-bg);
+    background: var(--pw-bg-gradient);
+    background-attachment: fixed;
     color: var(--pw-text);
   }
 

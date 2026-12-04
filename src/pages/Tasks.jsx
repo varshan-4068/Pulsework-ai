@@ -3,17 +3,17 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { EditIcon, TrashIcon } from '@/components/Icons'
-import { WorkspaceLayout } from '@/components/WorkspaceLayout'
-import { Button } from '@/components/ui/button'
+import { WorkspaceLayout } from '@/components/Layout'
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+  Input,
+  Label,
+} from '@/components/UI'
 import { getApiErrorMessage } from '@/lib/api'
 
 const taskSchema = z.object({
@@ -51,14 +51,12 @@ function TasksPage({
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
 
-  const defaultAssignee = members[0]?.name || 'Alex Morgan'
-
   const getEmptyValues = () => ({
     title: '',
     description: '',
     priority: 'Medium',
     status: 'Open',
-    assignee: defaultAssignee,
+    assignee: '',
     dueDate: '',
   })
 
@@ -167,8 +165,8 @@ function TasksPage({
             </CardTitle>
             <CardDescription>
               {editingTaskId
-                ? 'Update the selected task details below.'
-                : 'Add a new task to your PulseWorks-AI workspace.'}
+                ? 'Update task details below.'
+                : 'Add a new task to your list.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -254,19 +252,18 @@ function TasksPage({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="task-assignee">Assignee</Label>
-                  <select
+                  <Input
                     id="task-assignee"
-                    className="flex h-10 w-full rounded-lg border border-[var(--pw-border)] bg-[var(--pw-bg)] px-3 py-2 text-sm text-[var(--pw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pw-primary)]/40 focus-visible:border-[var(--pw-primary)]"
+                    list="task-assignee-options"
+                    placeholder="Enter or select assignee"
+                    aria-invalid={Boolean(errors.assignee)}
                     {...register('assignee')}
-                  >
-                    {(members.length > 0 ? members : [{ id: 'default', name: 'Alex Morgan' }]).map(
-                      (member) => (
-                        <option key={member.id} value={member.name}>
-                          {member.name}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                  />
+                  <datalist id="task-assignee-options">
+                    {members.map((member) => (
+                      <option key={member.id} value={member.name} />
+                    ))}
+                  </datalist>
                   {errors.assignee && (
                     <p className="text-xs font-medium text-[var(--pw-danger)]">
                       {errors.assignee.message}
