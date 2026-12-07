@@ -50,7 +50,11 @@ export function cn(...inputs) {
 }
 
 export function getApiErrorMessage(error, fallback) {
-  return error?.response?.data?.message || error?.message || fallback
+  if (error?.response?.data?.message) return error.response.data.message
+  if (error?.response?.status === 413) {
+    return 'File size limit exceeded. Maximum allowed file size is 10 MB.'
+  }
+  return error?.message || fallback
 }
 
 export const NotificationContext = createContext({

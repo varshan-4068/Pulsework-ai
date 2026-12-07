@@ -1,62 +1,16 @@
 import { Router } from 'express'
-import mongoose from 'mongoose'
-import { requireAuth } from '../config/auth.js'
-import { cloudinary, hasCloudConfig, upload, uploadToCloud } from '../config/cloudinary.js'
-import { File } from '../models.js'
-import { toDto } from '../utils.js'
+import { createFilesController } from '../controllers/filesController.js'
+import { requireAuth } from '../middlewares/auth.js'
+import { uploadSingleFile } from '../middlewares/upload.js'
 
-const router = Router()
+export function createFilesRouter(getIO) {
+  const router = Router()
+  const { deleteFile, getFileById, getFiles, uploadFile } = createFilesController(getIO)
 
-router.get('/', requireAuth, async (_req, res) => {
-  try {
-    const files = await File.find().sort({ createdAt: -1 })
-    res.json(files.map(toDto))
-  } catch (err) {
-    res.status(500).json({ message: err.message })
-  }
-})
+  router.get('/', requireAuth, getFiles)
+  router.get('/:id', requireAuth, getFileById)
+  router.post('/upload', requireAuth, uploadSingleFile('file'), uploadFile)
+  router.delete('/:id', requireAuth, deleteFile)
 
-router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
-  try {
-    if (!hasCloudConfig()) {
-      return res.status(500).json({ message: 'Cloudinary credentials missing in server/.env' })
-    }
-    if (!req.file) {
-      return res.status(400).json({ message: 'Please select a file' })
-    }
-    const result = await uploadToCloud(req.file.buffer, req.file.originalname)
-    const saved = await File.create({
-      originalName: req.file.originalname,
-      url: result.secure_url,
-      publicId: result.public_id,
-      format: result.format || '',
-      resourceType: result.resource_type || 'auto',
-      bytes: result.bytes || req.file.size || 0,
-      uploadedBy: req.user?.fullName || req.user?.email || 'workspace',
-    })
-    res.status(201).json(toDto(saved))
-  } catch (err) {
-    console.error('File upload error:', err.message)
-    res.status(500).json({ message: 'Failed to upload file' })
-  }
-})
-
-router.delete('/:id', requireAuth, async (req, res) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid file ID' })
-    }
-    const file = await File.findById(req.params.id)
-    if (!file) return res.status(404).json({ message: 'File not found' })
-    if (hasCloudConfig() && file.publicId) {
-      await cloudinary.uploader.destroy(file.publicId, { resource_type: file.resourceType || 'image' })
-    }
-    await File.findByIdAndDelete(req.params.id)
-    res.json({ deleted: true, id: req.params.id })
-  } catch (err) {
-    console.error('File delete error:', err.message)
-    res.status(500).json({ message: 'Failed to delete file' })
-  }
-})
-
-export default router
+  return router
+}

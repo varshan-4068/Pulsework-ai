@@ -1,11 +1,12 @@
 import { Router } from 'express'
 import mongoose from 'mongoose'
 import aiRoutes from './ai.js'
-import authRoutes from './auth.js'
-import fileRoutes from './files.js'
+import { createAuthRouter } from './auth.js'
+import { createFilesRouter } from './files.js'
 import { createMembersRouter } from './members.js'
 import notificationRoutes from './notifications.js'
-import taskRoutes from './tasks.js'
+import { createTasksRouter } from './tasks.js'
+import { createTeamsRouter } from './teams.js'
 
 export function createRoutes(getIO) {
   const router = Router()
@@ -17,10 +18,11 @@ export function createRoutes(getIO) {
     })
   })
 
-  router.use('/auth', authRoutes)
-  router.use('/tasks', taskRoutes)
+  router.use('/auth', createAuthRouter(getIO))
+  router.use('/teams', createTeamsRouter(getIO))
+  router.use('/tasks', createTasksRouter(getIO))
   router.use('/members', createMembersRouter(getIO))
-  router.use('/files', fileRoutes)
+  router.use('/files', createFilesRouter(getIO))
   router.use('/notifications', notificationRoutes)
   router.use('/ai', aiRoutes)
 

@@ -33,9 +33,11 @@ const EMPTY_FORM = {
   status: 'Open',
   assignee: '',
   dueDate: '',
+  teamId: '',
 }
 
-function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTask }) {
+function TasksPage({ tasks, members, teams = [], currentUser, dbError, onAddTask, onEditTask, onDeleteTask }) {
+  const isAdmin = Boolean(currentUser?.isAdmin)
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -44,6 +46,7 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
   const [errorMessage, setErrorMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
+  const [teamFilter, setTeamFilter] = useState('All')
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -51,9 +54,11 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (!isAdmin) return
     const nextErrors = {}
     if (form.title.trim().length < 3) nextErrors.title = 'Task title must be at least 3 characters'
     if (form.description.trim().length < 10) nextErrors.description = 'Description must be at least 10 characters'
+    if (!form.teamId) nextErrors.teamId = 'Please select a team'
     if (form.assignee.trim().length < 2) nextErrors.assignee = 'Please select an assignee'
     if (!form.dueDate) nextErrors.dueDate = 'Due date is required'
     setErrors(nextErrors)
@@ -80,6 +85,7 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
   }
 
   function handleStartEdit(task) {
+    if (!isAdmin) return
     setEditingTaskId(task.id)
     setStatusMessage('')
     setErrorMessage('')
@@ -91,6 +97,7 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
       status: task.status || 'Open',
       assignee: task.assignee,
       dueDate: task.dueDate,
+      teamId: task.teamId || '',
     })
   }
 
@@ -132,8 +139,13 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
       task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       task.assignee.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesStatus = statusFilter === 'All' || (task.status || 'Open') === statusFilter
-    return matchesSearch && matchesStatus
+    const matchesTeam = !isAdmin || teamFilter === 'All' || task.teamId === teamFilter
+    return matchesSearch && matchesStatus && matchesTeam
   })
+
+  const assignableMembers = form.teamId
+    ? members.filter((m) => m.teamId === form.teamId)
+    : members
 
   return (
     <WorkspaceLayout title="Tasks">
@@ -147,36 +159,60 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-lg">
-              {editingTaskId ? 'Edit Task' : 'Create New Task'}
-            </CardTitle>
-            <CardDescription>
-              {editingTaskId
-                ? 'Update task details below.'
-                : 'Add a new task to your list.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-3 py-2 text-sm text-[var(--pw-danger)]"
-                >
-                  {errorMessage}
-                </div>
-              )}
+        {isAdmin && (
+          <Card className="lg:col-span-5">
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {editingTaskId ? 'Edit Task' : 'Create New Task'}
+              </CardTitle>
+              <CardDescription>
+                {editingTaskId
+                  ? 'Update task details and team assignment below.'
+                  : 'Assign a new task to a specific team.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-3 py-2 text-sm text-[var(--pw-danger)]"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
 
-              {statusMessage && (
-                <div
-                  role="status"
-                  className="rounded-lg border border-[var(--pw-border)] bg-[var(--pw-surface-alt)] px-3 py-2 text-sm text-[var(--pw-text)]"
-                >
-                  {statusMessage}
+                {statusMessage && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-[var(--pw-border)] bg-[var(--pw-surface-alt)] px-3 py-2 text-sm text-[var(--pw-text)]"
+                  >
+                    {statusMessage}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="task-team">Team</Label>
+                  <select
+                    id="task-team"
+                    value={form.teamId}
+                    onChange={(e) => updateField('teamId', e.target.value)}
+                    aria-invalid={Boolean(errors.teamId)}
+                    className="flex h-10 w-full rounded-lg border border-[var(--pw-border)] bg-[var(--pw-bg)] px-3 py-2 text-sm text-[var(--pw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pw-primary)]/40 focus-visible:border-[var(--pw-primary)]"
+                  >
+                    <option value="">Select a team...</option>
+                    {teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.teamId && (
+                    <p className="text-xs font-medium text-[var(--pw-danger)]">
+                      {errors.teamId}
+                    </p>
+                  )}
                 </div>
-              )}
 
               <div className="space-y-2">
                 <Label htmlFor="task-title">Task Title</Label>
@@ -254,7 +290,7 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
                     aria-invalid={Boolean(errors.assignee)}
                   />
                   <datalist id="task-assignee-options">
-                    {members.map((member) => (
+                    {assignableMembers.map((member) => (
                       <option key={member.id} value={member.name} />
                     ))}
                   </datalist>
@@ -295,17 +331,28 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
             </form>
           </CardContent>
         </Card>
+        )}
 
-        <Card className="lg:col-span-7">
+        <Card className={isAdmin ? 'lg:col-span-7' : 'lg:col-span-12'}>
           <CardHeader className="space-y-4">
             <div>
               <CardTitle className="text-lg">
-                Workspace Tasks ({filteredTasks.length})
+                {isAdmin ? 'All Team Tasks' : `${currentUser?.teamName || 'Team'} Tasks`} ({filteredTasks.length})
               </CardTitle>
               <CardDescription>
-                Create, read, update, or delete tasks stored in MongoDB.
+                {isAdmin
+                  ? 'Manage tasks across all teams. Members can only view tasks assigned to their team.'
+                  : 'Tasks assigned to your team. Click a status badge to update progress.'}
               </CardDescription>
             </div>
+            {!isAdmin && errorMessage && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-3 py-2 text-sm text-[var(--pw-danger)]"
+              >
+                {errorMessage}
+              </div>
+            )}
             <div className="flex flex-col gap-3 sm:flex-row">
               <Input
                 type="search"
@@ -315,6 +362,21 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
                 aria-label="Search tasks"
                 className="sm:flex-1"
               />
+              {isAdmin && (
+                <select
+                  aria-label="Filter by team"
+                  value={teamFilter}
+                  onChange={(e) => setTeamFilter(e.target.value)}
+                  className="flex h-10 rounded-lg border border-[var(--pw-border)] bg-[var(--pw-bg)] px-3 py-2 text-sm text-[var(--pw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pw-primary)]/40"
+                >
+                  <option value="All">All Teams</option>
+                  {teams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 aria-label="Filter by status"
                 value={statusFilter}
@@ -372,19 +434,26 @@ function TasksPage({ tasks, members, dbError, onAddTask, onEditTask, onDeleteTas
                       </p>
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--pw-muted)]">
+                          {task.teamName && (
+                            <span className="rounded-full border border-[var(--pw-primary)]/30 bg-[var(--pw-primary)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--pw-primary)]">
+                              {task.teamName}
+                            </span>
+                          )}
                           <span>Assignee: {task.assignee}</span>
                           <span>Due: {task.dueDate}</span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Button type="button" variant="outline" size="sm" onClick={() => handleStartEdit(task)}>
-                            <EditIcon />
-                            <span>Edit</span>
-                          </Button>
-                          <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(task)}>
-                            <TrashIcon />
-                            <span>Delete</span>
-                          </Button>
-                        </div>
+                        {isAdmin && (
+                          <div className="flex items-center gap-2">
+                            <Button type="button" variant="outline" size="sm" onClick={() => handleStartEdit(task)}>
+                              <EditIcon />
+                              <span>Edit</span>
+                            </Button>
+                            <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(task)}>
+                              <TrashIcon />
+                              <span>Delete</span>
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )

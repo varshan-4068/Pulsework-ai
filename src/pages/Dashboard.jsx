@@ -13,7 +13,8 @@ import {
   UsersIcon,
 } from '@/components/UI'
 
-function DashboardPage({ tasks, members, dbError }) {
+function DashboardPage({ tasks, members, teams = [], pendingCount = 0, currentUser, dbError }) {
+  const isAdmin = Boolean(currentUser?.isAdmin)
   const highPriorityCount = tasks.filter((t) => t.priority === 'High').length
   const completedCount = tasks.filter((t) => t.status === 'Completed').length
   const completionRate = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0
@@ -36,17 +37,32 @@ function DashboardPage({ tasks, members, dbError }) {
         </div>
       )}
 
+      {isAdmin && pendingCount > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-[var(--pw-warning)]/40 bg-[var(--pw-warning)]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-[var(--pw-warning)]">
+            {pendingCount} pending sign-in {pendingCount === 1 ? 'request awaits' : 'requests await'} team assignment and approval.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/approvals">Review Approvals</Link>
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 rounded-xl border border-[var(--pw-border)] bg-[var(--pw-surface)] p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-[var(--pw-text)]">
             Workspace Overview
           </h2>
           <p className="mt-1 text-sm text-[var(--pw-muted)]">
-            Track active tasks, priorities, and team progress.
+            {isAdmin
+              ? `Managing ${teams.length} ${teams.length === 1 ? 'team' : 'teams'} across the workspace.`
+              : currentUser?.teamName
+                ? `Team: ${currentUser.teamName} — Track active tasks, priorities, and team progress.`
+                : 'Track active tasks, priorities, and team progress.'}
           </p>
         </div>
         <Button asChild>
-          <Link to="/tasks">Create New Task</Link>
+          <Link to="/tasks">{isAdmin ? 'Create New Task' : 'View Tasks'}</Link>
         </Button>
       </div>
 
@@ -82,26 +98,33 @@ function DashboardPage({ tasks, members, dbError }) {
           </Button>
         </CardHeader>
         <CardContent>
-          <div className="divide-y divide-[var(--pw-border)]">
-            {tasks.slice(0, 4).map((task) => (
-              <div
-                key={task.id}
-                className="flex flex-col justify-between gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[var(--pw-text)]">
-                    {task.title}
-                  </p>
-                  <p className="text-xs text-[var(--pw-muted)]">
-                    Assigned to {task.assignee} · {task.status || 'Open'} · {task.priority} priority
-                  </p>
+          {tasks.length === 0 ? (
+            <p className="py-6 text-center text-sm text-[var(--pw-muted)]">
+              No tasks yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--pw-border)]">
+              {tasks.slice(0, 4).map((task) => (
+                <div
+                  key={task.id}
+                  className="flex flex-col justify-between gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--pw-text)]">
+                      {task.title}
+                    </p>
+                    <p className="text-xs text-[var(--pw-muted)]">
+                      Assigned to {task.assignee}
+                      {task.teamName ? ` · ${task.teamName}` : ''} · {task.status || 'Open'} · {task.priority} priority
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-[var(--pw-muted)]">
+                    Due {task.dueDate}
+                  </span>
                 </div>
-                <span className="text-xs font-medium text-[var(--pw-muted)]">
-                  Due {task.dueDate}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </WorkspaceLayout>

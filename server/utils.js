@@ -1,21 +1,45 @@
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+export function extractTeamInfo(teamField) {
+  if (!teamField) return { teamId: null, teamName: '' }
+  if (typeof teamField === 'object' && teamField._id) {
+    return {
+      teamId: teamField._id.toString(),
+      teamName: teamField.name || '',
+    }
+  }
+  return {
+    teamId: teamField.toString(),
+    teamName: '',
+  }
+}
+
 export function toDto(doc) {
   const obj = doc.toObject()
   obj.id = obj._id.toString()
   delete obj._id
   delete obj.__v
+  if ('team' in obj) {
+    const { teamId, teamName } = extractTeamInfo(obj.team)
+    obj.teamId = teamId
+    obj.teamName = teamName
+    delete obj.team
+  }
   return obj
 }
 
 export function toAuthUser(doc) {
   const isAdmin = Boolean(doc.isAdmin)
+  const { teamId, teamName } = extractTeamInfo(doc.team)
   return {
     id: doc._id.toString(),
     fullName: doc.fullName,
     email: doc.email,
     isAdmin,
     isActive: doc.isActive !== false,
+    approvalStatus: doc.approvalStatus || 'approved',
+    teamId,
+    teamName,
     role: doc.role || (isAdmin ? 'Admin' : 'Member'),
     status: doc.status || 'Active',
   }
@@ -23,6 +47,7 @@ export function toAuthUser(doc) {
 
 export function toMemberDto(userDoc, includeAdmin = false) {
   const isAdmin = Boolean(userDoc.isAdmin)
+  const { teamId, teamName } = extractTeamInfo(userDoc.team)
   const dto = {
     id: userDoc._id.toString(),
     name: userDoc.fullName,
@@ -30,6 +55,9 @@ export function toMemberDto(userDoc, includeAdmin = false) {
     role: userDoc.role || (isAdmin ? 'Admin' : 'Member'),
     status: userDoc.status || 'Active',
     isActive: userDoc.isActive !== false,
+    approvalStatus: userDoc.approvalStatus || 'approved',
+    teamId,
+    teamName,
     deactivatedAt: userDoc.deactivatedAt || null,
     lastLoginAt: userDoc.lastLoginAt,
     createdAt: userDoc.createdAt,
@@ -56,4 +84,35 @@ export function toNotificationDto(doc, userId) {
 export function isAdminEmail(email) {
   const configured = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   return Boolean(configured && configured === email.toLowerCase())
+}
+
+export async function emitNotification(
+  NotificationModel,
+  getIO,
+  { title, message, type = 'info', actorName = 'System', targetName = '', audience = 'admins', teamId = null },
+) {
+  const effectiveAudience = audience === 'team' && teamId ? 'team' : 'admins'
+  const doc = await NotificationModel.create({
+    title,
+    message,
+    type,
+    audience: effectiveAudience,
+    team: teamId || null,
+    actorName,
+    targetName,
+    readBy: [],
+    dismissedBy: [],
+  })
+  const notification = toDto(doc)
+  notification.read = false
+
+  const io = typeof getIO === 'function' ? getIO() : null
+  if (io) {
+    if (effectiveAudience === 'team' && teamId) {
+      io.to('admins').to(`team:${teamId}`).emit('workspace:notification', notification)
+    } else {
+      io.to('admins').emit('workspace:notification', notification)
+    }
+  }
+  return notification
 }

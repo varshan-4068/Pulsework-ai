@@ -13,8 +13,13 @@ export function initSocket(server, clientOrigin) {
       if (!token) return next(new Error('Authentication required'))
 
       const payload = verifyToken(token)
-      const dbUser = await User.findById(payload.id).select('email fullName isAdmin isActive')
-      if (!dbUser || dbUser.isActive === false) {
+      const dbUser = await User.findById(payload.id).select('email fullName isAdmin isActive approvalStatus team')
+      if (
+        !dbUser ||
+        dbUser.isActive === false ||
+        dbUser.approvalStatus === 'pending' ||
+        dbUser.approvalStatus === 'rejected'
+      ) {
         return next(new Error('Unauthorized'))
       }
 
@@ -23,6 +28,7 @@ export function initSocket(server, clientOrigin) {
         email: dbUser.email,
         fullName: dbUser.fullName,
         isAdmin: Boolean(dbUser.isAdmin),
+        teamId: dbUser.team ? dbUser.team.toString() : null,
       }
       return next()
     } catch {
@@ -33,6 +39,12 @@ export function initSocket(server, clientOrigin) {
   io.on('connection', (socket) => {
     socket.join('workspace')
     socket.join(`user:${socket.user.id}`)
+    if (socket.user.isAdmin) {
+      socket.join('admins')
+    }
+    if (socket.user.teamId) {
+      socket.join(`team:${socket.user.teamId}`)
+    }
   })
 
   return io

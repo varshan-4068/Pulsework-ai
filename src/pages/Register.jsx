@@ -23,6 +23,7 @@ function RegisterPage({ onAuthSuccess }) {
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  const [pendingMessage, setPendingMessage] = useState('')
   const navigate = useNavigate()
 
   const {
@@ -57,10 +58,20 @@ function RegisterPage({ onAuthSuccess }) {
     if (Object.keys(nextErrors).length > 0) return
 
     setErrorMessage('')
+    setPendingMessage('')
     setIsSubmitting(true)
     try {
       const res = await api.post('/auth/register', { fullName, email, password })
       resetAttempts()
+      if (res.data?.pendingApproval || !res.data?.token) {
+        setPendingMessage(
+          res.data?.message ||
+            'Account request submitted. An administrator must approve your sign-in and assign you to a team before you can log in.',
+        )
+        setPassword('')
+        setConfirmPassword('')
+        return
+      }
       onAuthSuccess(res.data.token, res.data.user)
       navigate('/dashboard', { replace: true })
     } catch (error) {
@@ -90,7 +101,23 @@ function RegisterPage({ onAuthSuccess }) {
         </CardHeader>
 
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {pendingMessage ? (
+            <div className="space-y-4">
+              <div
+                role="status"
+                className="rounded-lg border border-[var(--pw-success)]/40 bg-[var(--pw-success)]/10 px-4 py-3 text-sm text-[var(--pw-text)]"
+              >
+                <p className="font-semibold text-[var(--pw-success)]">Sign-in Request Submitted</p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--pw-muted)]">
+                  {pendingMessage}
+                </p>
+              </div>
+              <Button className="w-full" size="lg" asChild>
+                <Link to="/login">Back to Login</Link>
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {isRateLimited && (
               <div
                 role="alert"
@@ -193,10 +220,11 @@ function RegisterPage({ onAuthSuccess }) {
               {isRateLimited
                 ? `Locked (${formattedRemaining})`
                 : isSubmitting
-                  ? 'Creating Account...'
-                  : 'Create Account'}
+                  ? 'Submitting Request...'
+                  : 'Request Access'}
             </Button>
           </form>
+          )}
         </CardContent>
 
         <CardFooter className="justify-center border-t border-[var(--pw-border)] pt-5">

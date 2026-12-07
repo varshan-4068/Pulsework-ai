@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { io } from 'socket.io-client'
 import api, { clearSession, getStoredUser, getToken, NotificationContext, saveSession } from '@/helpers'
 import AIPage from '@/pages/AI'
+import ApprovalsPage from '@/pages/Approvals'
 import DashboardPage from '@/pages/Dashboard'
 import FilesPage from '@/pages/Files'
 import LandingPage from '@/pages/Landing'
@@ -12,17 +13,26 @@ import TasksPage from '@/pages/Tasks'
 import TeamPage from '@/pages/Team'
 
 async function fetchWorkspaceData() {
-  const [meRes, tasksRes, membersRes, filesRes, notificationsRes] = await Promise.all([
+  const [meRes, teamsRes, tasksRes, membersRes, filesRes, notificationsRes] = await Promise.all([
     api.get('/auth/me'),
+    api.get('/teams'),
     api.get('/tasks'),
     api.get('/members'),
     api.get('/files'),
     api.get('/notifications'),
   ])
+  const meUser = meRes.data?.user || null
+  let pendingUsers = []
+  if (meUser?.isAdmin) {
+    const pendingRes = await api.get('/members/pending')
+    pendingUsers = pendingRes.data || []
+  }
   return {
-    meUser: meRes.data?.user || null,
+    meUser,
+    teams: teamsRes.data || [],
     tasks: tasksRes.data,
     members: membersRes.data,
+    pendingUsers,
     files: filesRes.data,
     notifications: notificationsRes.data,
   }
@@ -30,8 +40,10 @@ async function fetchWorkspaceData() {
 
 function App() {
   const [user, setUser] = useState(() => getStoredUser())
+  const [teams, setTeams] = useState([])
   const [tasks, setTasks] = useState([])
   const [members, setMembers] = useState([])
+  const [pendingUsers, setPendingUsers] = useState([])
   const [files, setFiles] = useState([])
   const [notifications, setNotifications] = useState([])
   const [latestToast, setLatestToast] = useState(null)
@@ -40,8 +52,10 @@ function App() {
   useEffect(() => {
     function handleSignoutEvent() {
       setUser(null)
+      setTeams([])
       setTasks([])
       setMembers([])
+      setPendingUsers([])
       setFiles([])
       setNotifications([])
       setLatestToast(null)
@@ -57,8 +71,10 @@ function App() {
         JSON.stringify(prev) === JSON.stringify(data.meUser) ? prev : data.meUser,
       )
     }
+    setTeams(data.teams || [])
     setTasks(data.tasks)
     setMembers(data.members)
+    setPendingUsers(data.pendingUsers || [])
     setFiles(data.files)
     setNotifications(data.notifications || [])
     setDbError('')
@@ -124,6 +140,13 @@ function App() {
 
     socket.on('workspace:member-deleted', ({ id }) => {
       setMembers((prev) => prev.filter((m) => m.id !== id))
+      setPendingUsers((prev) => prev.filter((m) => m.id !== id))
+    })
+
+    socket.on('workspace:signup-request', (pendingUser) => {
+      setPendingUsers((prev) =>
+        prev.some((u) => u.id === pendingUser.id) ? prev : [pendingUser, ...prev],
+      )
     })
 
     socket.on('workspace:account-deactivated', () => {
@@ -174,6 +197,43 @@ function App() {
   async function handleDeleteMember(memberId) {
     await api.delete(`/members/${memberId}`)
     setMembers((prev) => prev.filter((member) => member.id !== memberId))
+    setPendingUsers((prev) => prev.filter((member) => member.id !== memberId))
+    await refreshWorkspace()
+  }
+
+  async function handleCreateTeam(teamPayload) {
+    const res = await api.post('/teams', teamPayload)
+    setTeams((prev) => [...prev, res.data].sort((a, b) => a.name.localeCompare(b.name)))
+    return res.data
+  }
+
+  async function handleEditTeam(teamPayload) {
+    const res = await api.put(`/teams/${teamPayload.id}`, teamPayload)
+    await refreshWorkspace()
+    return res.data
+  }
+
+  async function handleDeleteTeam(teamId) {
+    await api.delete(`/teams/${teamId}`)
+    setTeams((prev) => prev.filter((team) => team.id !== teamId))
+  }
+
+  async function handleApproveUser(userId, payload) {
+    const res = await api.post(`/members/${userId}/approve`, payload)
+    setPendingUsers((prev) => prev.filter((u) => u.id !== userId))
+    if (res.data?.member) {
+      setMembers((prev) => [res.data.member, ...prev.filter((m) => m.id !== userId)])
+    }
+    await refreshWorkspace()
+    return res.data
+  }
+
+  async function handleRejectUser(userId) {
+    const res = await api.post(`/members/${userId}/reject`)
+    if (res.data?.member) {
+      setPendingUsers((prev) => prev.map((u) => (u.id === userId ? res.data.member : u)))
+    }
+    return res.data
   }
 
   async function handleReportMember(memberId, payload) {
@@ -266,7 +326,14 @@ function App() {
             path="/dashboard"
             element={
               user ? (
-                <DashboardPage tasks={tasks} members={members} dbError={dbError} />
+                <DashboardPage
+                  tasks={tasks}
+                  members={members}
+                  teams={teams}
+                  pendingCount={pendingUsers.filter((u) => u.approvalStatus === 'pending').length}
+                  currentUser={user}
+                  dbError={dbError}
+                />
               ) : (
                 <Navigate to="/login" replace />
               )
@@ -279,6 +346,8 @@ function App() {
                 <TasksPage
                   tasks={tasks}
                   members={members}
+                  teams={teams}
+                  currentUser={user}
                   dbError={dbError}
                   onAddTask={handleAddTask}
                   onEditTask={handleEditTask}
@@ -295,6 +364,8 @@ function App() {
               user ? (
                 <FilesPage
                   files={files}
+                  teams={teams}
+                  currentUser={user}
                   dbError={dbError}
                   onUploadFile={handleUploadFile}
                   onDeleteFile={handleDeleteFile}
@@ -310,13 +381,38 @@ function App() {
               user ? (
                 <TeamPage
                   members={members}
+                  teams={teams}
                   currentUser={user}
                   dbError={dbError}
                   onEditMember={handleEditMember}
                   onDeleteMember={handleDeleteMember}
                   onReportMember={handleReportMember}
                   onToggleActivation={handleToggleMemberActivation}
+                  onCreateTeam={handleCreateTeam}
+                  onEditTeam={handleEditTeam}
+                  onDeleteTeam={handleDeleteTeam}
                 />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+          <Route
+            path="/approvals"
+            element={
+              user ? (
+                user.isAdmin ? (
+                  <ApprovalsPage
+                    pendingUsers={pendingUsers}
+                    teams={teams}
+                    dbError={dbError}
+                    onApproveUser={handleApproveUser}
+                    onRejectUser={handleRejectUser}
+                    onDeleteUser={handleDeleteMember}
+                  />
+                ) : (
+                  <Navigate to="/dashboard" replace />
+                )
               ) : (
                 <Navigate to="/login" replace />
               )

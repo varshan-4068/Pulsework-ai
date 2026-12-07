@@ -39,6 +39,21 @@ const TYPE_STYLES = {
     label: 'Deactivated',
     dot: 'bg-[var(--pw-danger)]',
   },
+  signup_request: {
+    badge: 'border-[var(--pw-warning)]/40 bg-[var(--pw-warning)]/10 text-[var(--pw-warning)]',
+    label: 'Sign-in Request',
+    dot: 'bg-[var(--pw-warning)]',
+  },
+  account_approved: {
+    badge: 'border-[var(--pw-success)]/40 bg-[var(--pw-success)]/10 text-[var(--pw-success)]',
+    label: 'Approved',
+    dot: 'bg-[var(--pw-success)]',
+  },
+  account_rejected: {
+    badge: 'border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 text-[var(--pw-danger)]',
+    label: 'Declined',
+    dot: 'bg-[var(--pw-danger)]',
+  },
   info: {
     badge: 'border-[var(--pw-primary)]/40 bg-[var(--pw-primary)]/10 text-[var(--pw-primary)]',
     label: 'Update',
@@ -287,6 +302,13 @@ function getInitials(name, email) {
 function SidebarContent({ user, onNavigate, onSignout }) {
   const displayName = user?.fullName || user?.email?.split('@')[0] || 'User'
   const displayEmail = user?.email || 'member@pulseworks.ai'
+  const items = user?.isAdmin
+    ? [
+        ...MENU_ITEMS.slice(0, 5),
+        { label: 'Approvals', to: '/approvals', icon: UsersIcon },
+        MENU_ITEMS[5],
+      ]
+    : MENU_ITEMS
 
   return (
     <div className="flex h-full flex-col justify-between bg-[var(--pw-sidebar)] px-4 py-6">
@@ -296,7 +318,7 @@ function SidebarContent({ user, onNavigate, onSignout }) {
         </div>
 
         <nav aria-label="Workspace navigation" className="space-y-1">
-          {MENU_ITEMS.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon
             return (
               <NavLink
@@ -336,6 +358,11 @@ function SidebarContent({ user, onNavigate, onSignout }) {
               )}
             </div>
             <p className="truncate text-xs text-[var(--pw-muted)]">{displayEmail}</p>
+            {user?.teamName && (
+              <p className="truncate text-[11px] font-medium text-[var(--pw-primary)]">
+                Team: {user.teamName}
+              </p>
+            )}
           </div>
         </div>
 
