@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { TrashIcon, UploadCloudIcon } from '@/components/Icons'
 import { WorkspaceLayout } from '@/components/Layout'
 import {
   Button,
@@ -10,8 +9,10 @@ import {
   CardTitle,
   Input,
   Label,
+  TrashIcon,
+  UploadCloudIcon,
 } from '@/components/UI'
-import { getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/helpers'
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B'
@@ -28,7 +29,7 @@ function FilesPage({ files, dbError, onUploadFile, onDeleteFile }) {
   const [errorMessage, setErrorMessage] = useState('')
   const fileInputRef = useRef(null)
 
-  const handleUpload = async (event) => {
+  async function handleUpload(event) {
     event.preventDefault()
     setErrorMessage('')
     setStatusMessage('')
@@ -60,7 +61,7 @@ function FilesPage({ files, dbError, onUploadFile, onDeleteFile }) {
     }
   }
 
-  const handleDelete = async (file) => {
+  async function handleDelete(file) {
     setErrorMessage('')
     setStatusMessage('')
     try {
@@ -184,12 +185,7 @@ function FilesPage({ files, dbError, onUploadFile, onDeleteFile }) {
                           Open
                         </a>
                       </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => handleDelete(file)}
-                      >
+                      <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(file)}>
                         <TrashIcon />
                         <span>Delete</span>
                       </Button>

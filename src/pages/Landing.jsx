@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Navbar } from '@/components/Navbar'
+import { Navbar } from '@/components/Layout'
 import { Button } from '@/components/UI'
 
 function LandingPage({ user }) {

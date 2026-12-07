@@ -1,19 +1,13 @@
 import { Router } from 'express'
 import mongoose from 'mongoose'
-import { cloudinary, hasCloudConfig, upload, uploadToCloud } from '../config/cloud.js'
+import { requireAuth } from '../config/auth.js'
+import { cloudinary, hasCloudConfig, upload, uploadToCloud } from '../config/cloudinary.js'
 import { File } from '../models.js'
+import { toDto } from '../utils.js'
 
 const router = Router()
 
-function toDto(doc) {
-  const obj = doc.toObject()
-  obj.id = obj._id.toString()
-  delete obj._id
-  delete obj.__v
-  return obj
-}
-
-router.get('/', async (_req, res) => {
+router.get('/', requireAuth, async (_req, res) => {
   try {
     const files = await File.find().sort({ createdAt: -1 })
     res.json(files.map(toDto))
@@ -22,7 +16,7 @@ router.get('/', async (_req, res) => {
   }
 })
 
-router.post('/upload', upload.single('file'), async (req, res) => {
+router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
   try {
     if (!hasCloudConfig()) {
       return res.status(500).json({ message: 'Cloudinary credentials missing in server/.env' })
@@ -47,7 +41,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
   }
 })
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Invalid file ID' })

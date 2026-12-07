@@ -1,10 +1,11 @@
 import mongoose from 'mongoose'
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/pulseworks_ai'
-
-export async function connectDB() {
-  await mongoose.connect(MONGO_URI)
-  return MONGO_URI
+export async function connectDB(uri) {
+  try {
+    await mongoose.connect(uri)
+    console.log(`Connected to MongoDB at ${uri}`)
+  } catch (err) {
+    console.error('MongoDB connection error:', err.message)
+    process.exit(1)
+  }
 }
-
-export const dbStatus = () => (mongoose.connection.readyState === 1 ? 'connected' : 'disconnected')

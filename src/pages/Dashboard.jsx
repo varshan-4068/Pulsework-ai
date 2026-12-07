@@ -1,20 +1,22 @@
 import { Link } from 'react-router-dom'
-import { BoltIcon, ChartPulseIcon, CheckSquareIcon, UsersIcon } from '@/components/Icons'
 import { WorkspaceLayout } from '@/components/Layout'
 import {
+  BoltIcon,
   Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  ChartPulseIcon,
+  CheckSquareIcon,
+  UsersIcon,
 } from '@/components/UI'
 
 function DashboardPage({ tasks, members, dbError }) {
   const highPriorityCount = tasks.filter((t) => t.priority === 'High').length
   const completedCount = tasks.filter((t) => t.status === 'Completed').length
-  const completionRate =
-    tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0
+  const completionRate = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0
 
   const stats = [
     { label: 'Total Tasks', value: tasks.length, icon: CheckSquareIcon },

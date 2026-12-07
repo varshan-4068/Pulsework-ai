@@ -1,49 +1,24 @@
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import dotenv from 'dotenv'
-import cors from 'cors'
+import './config/env.js'
+import http from 'node:http'
 import express from 'express'
-
-dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.env') })
-
-const { connectDB } = await import('./config/db.js')
-const { ensureDefaultAdmin } = await import('./routes/auth.js')
-const { default: routes } = await import('./routes/index.js')
+import { configureCorsAndSecurity } from './config/cors.js'
+import { connectDB } from './config/db.js'
+import { initSocket } from './config/socket.js'
+import { ensureDefaultAdmin } from './routes/auth.js'
+import { createRoutes } from './routes/index.js'
 
 const PORT = process.env.PORT || 5000
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/pulseworks_ai'
+
 const app = express()
+const server = http.createServer(app)
+const io = initSocket(server, CLIENT_ORIGIN)
 
-const CSP_HEADER = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' https://res.cloudinary.com data:",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-].join('; ')
-
-app.disable('x-powered-by')
-app.use((_req, res, next) => {
-  res.setHeader('Content-Security-Policy', CSP_HEADER)
-  res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('X-Frame-Options', 'DENY')
-  res.setHeader('Referrer-Policy', 'no-referrer')
-  next()
-})
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }))
+configureCorsAndSecurity(app, CLIENT_ORIGIN)
 app.use(express.json({ limit: '100kb' }))
-app.use('/api', routes)
+app.use('/api', createRoutes(() => io))
 
-connectDB()
-  .then(async (uri) => {
-    console.log(`Connected to MongoDB at ${uri}`)
-    await ensureDefaultAdmin()
-    app.listen(PORT, () => console.log(`PulseWorks-AI API on http://localhost:${PORT}`))
-  })
-  .catch((err) => {
-    console.error('MongoDB connection error:', err.message)
-    process.exit(1)
-  })
+await connectDB(MONGO_URI)
+await ensureDefaultAdmin()
+server.listen(PORT, () => console.log(`PulseWorks-AI HTTP + Socket.IO on http://localhost:${PORT}`))

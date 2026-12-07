@@ -1,10 +1,7 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { BrandLogo } from '@/components/Icons'
 import {
+  BrandLogo,
   Button,
   Card,
   CardContent,
@@ -14,51 +11,67 @@ import {
   CardTitle,
   Input,
   Label,
+  PasswordStrength,
 } from '@/components/UI'
-import api, { getApiErrorMessage } from '@/lib/api'
-
-const registerSchema = z
-  .object({
-    fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-    email: z.string().email('Enter a valid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
-    confirmPassword: z.string().min(1, 'Please confirm your password'),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  })
+import api, { getApiErrorMessage, useAuthRateLimit, validatePassword } from '@/helpers'
 
 function RegisterPage({ onAuthSuccess }) {
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [errors, setErrors] = useState({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const navigate = useNavigate()
 
   const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      fullName: '',
-      email: '',
-      password: '',
-      confirmPassword: '',
-    },
-  })
+    isRateLimited,
+    formattedRemaining,
+    recordFailure,
+    recordRateLimitResponse,
+    resetAttempts,
+  } = useAuthRateLimit('pw-rate-limit-register')
 
-  const onSubmit = async (data) => {
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (isRateLimited) return
+
+    const nextErrors = {}
+    if (fullName.trim().length < 2) {
+      nextErrors.fullName = 'Full name must be at least 2 characters'
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = 'Enter a valid email address'
+    }
+    const passwordErr = validatePassword(password)
+    if (passwordErr) {
+      nextErrors.password = passwordErr
+    }
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = 'Please confirm your password'
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword = 'Passwords do not match'
+    }
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
+
     setErrorMessage('')
+    setIsSubmitting(true)
     try {
-      const res = await api.post('/auth/register', {
-        fullName: data.fullName,
-        email: data.email,
-        password: data.password,
-      })
+      const res = await api.post('/auth/register', { fullName, email, password })
+      resetAttempts()
       onAuthSuccess(res.data.token, res.data.user)
       navigate('/dashboard', { replace: true })
     } catch (error) {
+      if (error?.response?.status === 429) {
+        recordRateLimitResponse(error)
+      } else {
+        recordFailure()
+      }
       setErrorMessage(getApiErrorMessage(error, 'Unable to create account'))
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -77,8 +90,17 @@ function RegisterPage({ onAuthSuccess }) {
         </CardHeader>
 
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            {errorMessage && (
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {isRateLimited && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--pw-warning)]/40 bg-[var(--pw-warning)]/10 px-3 py-2.5 text-sm text-[var(--pw-warning)]"
+              >
+                Too many registration attempts. Please try again in {formattedRemaining}.
+              </div>
+            )}
+
+            {errorMessage && !isRateLimited && (
               <div
                 role="alert"
                 className="rounded-lg border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-3 py-2.5 text-sm text-[var(--pw-danger)]"
@@ -94,12 +116,13 @@ function RegisterPage({ onAuthSuccess }) {
                 type="text"
                 autoComplete="name"
                 placeholder="Alex Morgan"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
                 aria-invalid={Boolean(errors.fullName)}
-                {...register('fullName')}
               />
               {errors.fullName && (
                 <p className="text-xs font-medium text-[var(--pw-danger)]">
-                  {errors.fullName.message}
+                  {errors.fullName}
                 </p>
               )}
             </div>
@@ -111,12 +134,13 @@ function RegisterPage({ onAuthSuccess }) {
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={Boolean(errors.email)}
-                {...register('email')}
               />
               {errors.email && (
                 <p className="text-xs font-medium text-[var(--pw-danger)]">
-                  {errors.email.message}
+                  {errors.email}
                 </p>
               )}
             </div>
@@ -127,13 +151,16 @@ function RegisterPage({ onAuthSuccess }) {
                 id="register-password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Create a password"
+                placeholder="Create a strong password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isRateLimited || isSubmitting}
                 aria-invalid={Boolean(errors.password)}
-                {...register('password')}
               />
+              <PasswordStrength password={password} />
               {errors.password && (
                 <p className="text-xs font-medium text-[var(--pw-danger)]">
-                  {errors.password.message}
+                  {errors.password}
                 </p>
               )}
             </div>
@@ -145,18 +172,29 @@ function RegisterPage({ onAuthSuccess }) {
                 type="password"
                 autoComplete="new-password"
                 placeholder="Confirm your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={isRateLimited || isSubmitting}
                 aria-invalid={Boolean(errors.confirmPassword)}
-                {...register('confirmPassword')}
               />
               {errors.confirmPassword && (
                 <p className="text-xs font-medium text-[var(--pw-danger)]">
-                  {errors.confirmPassword.message}
+                  {errors.confirmPassword}
                 </p>
               )}
             </div>
 
-            <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating Account...' : 'Create Account'}
+            <Button
+              type="submit"
+              className="w-full"
+              size="lg"
+              disabled={isSubmitting || isRateLimited}
+            >
+              {isRateLimited
+                ? `Locked (${formattedRemaining})`
+                : isSubmitting
+                  ? 'Creating Account...'
+                  : 'Create Account'}
             </Button>
           </form>
         </CardContent>

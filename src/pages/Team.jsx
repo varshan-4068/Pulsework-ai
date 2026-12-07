@@ -1,8 +1,4 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { EditIcon, TrashIcon } from '@/components/Icons'
 import { WorkspaceLayout } from '@/components/Layout'
 import {
   Button,
@@ -11,19 +7,14 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EditIcon,
   Input,
   Label,
+  TrashIcon,
 } from '@/components/UI'
-import { getApiErrorMessage } from '@/lib/api'
+import { getApiErrorMessage } from '@/helpers'
 
-const memberSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  role: z.string().min(2, 'Role must be at least 2 characters'),
-  email: z.string().email('Enter a valid email address'),
-  status: z.enum(['Active', 'Away']),
-})
-
-const DEFAULT_VALUES = {
+const EMPTY_FORM = {
   name: '',
   role: '',
   email: '',
@@ -37,46 +28,60 @@ function TeamPage({
   onEditMember,
   onDeleteMember,
   onReportMember,
+  onToggleActivation,
 }) {
   const isAdmin = Boolean(currentUser?.isAdmin)
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [errors, setErrors] = useState({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [reportingMember, setReportingMember] = useState(null)
   const [reportReason, setReportReason] = useState('')
   const [isReporting, setIsReporting] = useState(false)
+  const [togglingId, setTogglingId] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm({
-    resolver: zodResolver(memberSchema),
-    defaultValues: DEFAULT_VALUES,
-  })
+  function updateField(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }))
+  }
 
-  const onSubmit = async (data) => {
+  async function handleSubmit(event) {
+    event.preventDefault()
     if (!editingId || !isAdmin) return
+
+    const nextErrors = {}
+    if (form.name.trim().length < 2) nextErrors.name = 'Name must be at least 2 characters'
+    if (form.role.trim().length < 2) nextErrors.role = 'Role must be at least 2 characters'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      nextErrors.email = 'Enter a valid email address'
+    }
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
+
     setErrorMessage('')
     setStatusMessage('')
+    setIsSubmitting(true)
     try {
-      await onEditMember({ id: editingId, ...data })
-      setStatusMessage(`Updated member "${data.name}".`)
+      await onEditMember({ id: editingId, ...form })
+      setStatusMessage(`Updated member "${form.name}".`)
       setEditingId(null)
-      reset(DEFAULT_VALUES)
+      setForm(EMPTY_FORM)
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, 'Failed to update member'))
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
-  const handleStartEdit = (member) => {
+  function handleStartEdit(member) {
     if (!isAdmin) return
     setReportingMember(null)
     setEditingId(member.id)
     setStatusMessage('')
     setErrorMessage('')
-    reset({
+    setErrors({})
+    setForm({
       name: member.name,
       role: member.role,
       email: member.email,
@@ -84,14 +89,15 @@ function TeamPage({
     })
   }
 
-  const handleCancelEdit = () => {
+  function handleCancelEdit() {
     setEditingId(null)
     setStatusMessage('')
     setErrorMessage('')
-    reset(DEFAULT_VALUES)
+    setErrors({})
+    setForm(EMPTY_FORM)
   }
 
-  const handleDelete = async (member) => {
+  async function handleDelete(member) {
     if (!isAdmin) return
     setErrorMessage('')
     setStatusMessage('')
@@ -99,7 +105,7 @@ function TeamPage({
       await onDeleteMember(member.id)
       if (editingId === member.id) {
         setEditingId(null)
-        reset(DEFAULT_VALUES)
+        setForm(EMPTY_FORM)
       }
       if (reportingMember?.id === member.id) {
         setReportingMember(null)
@@ -111,7 +117,7 @@ function TeamPage({
     }
   }
 
-  const handleStartReport = (member) => {
+  function handleStartReport(member) {
     if (!isAdmin) return
     setEditingId(null)
     setReportingMember(member)
@@ -120,7 +126,7 @@ function TeamPage({
     setErrorMessage('')
   }
 
-  const handleSubmitReport = async (event) => {
+  async function handleSubmitReport(event) {
     event.preventDefault()
     if (!isAdmin || !reportingMember) return
     setErrorMessage('')
@@ -138,7 +144,7 @@ function TeamPage({
     }
   }
 
-  const handleClearReport = async (member) => {
+  async function handleClearReport(member) {
     if (!isAdmin) return
     setErrorMessage('')
     setStatusMessage('')
@@ -150,12 +156,42 @@ function TeamPage({
     }
   }
 
-  const handleExportReport = () => {
+  async function handleToggleActivation(member) {
+    if (!isAdmin || !onToggleActivation) return
+    const nextActive = member.isActive === false
+    setErrorMessage('')
+    setStatusMessage('')
+    setTogglingId(member.id)
+    try {
+      await onToggleActivation(member.id, nextActive)
+      setStatusMessage(
+        nextActive
+          ? `Activated account for "${member.name}".`
+          : `Deactivated account for "${member.name}".`,
+      )
+    } catch (error) {
+      setErrorMessage(
+        getApiErrorMessage(error, `Failed to ${nextActive ? 'activate' : 'deactivate'} account`),
+      )
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  function handleExportReport() {
     if (!isAdmin) return
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`
-    const header = ['Name', 'Email', 'Role', 'Status', 'Reported', 'Report Reason']
+    const header = ['Name', 'Email', 'Role', 'Status', 'Account', 'Reported', 'Report Reason']
     const rows = members.map((m) =>
-      [m.name, m.email, m.role, m.status, m.reported ? 'Yes' : 'No', m.reportReason || '']
+      [
+        m.name,
+        m.email,
+        m.role,
+        m.status,
+        m.isActive === false ? 'Deactivated' : 'Active',
+        m.reported ? 'Yes' : 'No',
+        m.reportReason || '',
+      ]
         .map(escapeCsv)
         .join(','),
     )
@@ -259,7 +295,7 @@ function TeamPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 {errorMessage && (
                   <div
                     role="alert"
@@ -283,12 +319,13 @@ function TeamPage({
                   <Input
                     id="member-name"
                     placeholder="e.g. Jordan Lee"
+                    value={form.name}
+                    onChange={(e) => updateField('name', e.target.value)}
                     aria-invalid={Boolean(errors.name)}
-                    {...register('name')}
                   />
                   {errors.name && (
                     <p className="text-xs font-medium text-[var(--pw-danger)]">
-                      {errors.name.message}
+                      {errors.name}
                     </p>
                   )}
                 </div>
@@ -298,12 +335,13 @@ function TeamPage({
                   <Input
                     id="member-role"
                     placeholder="e.g. AI Engineer"
+                    value={form.role}
+                    onChange={(e) => updateField('role', e.target.value)}
                     aria-invalid={Boolean(errors.role)}
-                    {...register('role')}
                   />
                   {errors.role && (
                     <p className="text-xs font-medium text-[var(--pw-danger)]">
-                      {errors.role.message}
+                      {errors.role}
                     </p>
                   )}
                 </div>
@@ -314,12 +352,13 @@ function TeamPage({
                     id="member-email"
                     type="email"
                     placeholder="member@pulseworks.ai"
+                    value={form.email}
+                    onChange={(e) => updateField('email', e.target.value)}
                     aria-invalid={Boolean(errors.email)}
-                    {...register('email')}
                   />
                   {errors.email && (
                     <p className="text-xs font-medium text-[var(--pw-danger)]">
-                      {errors.email.message}
+                      {errors.email}
                     </p>
                   )}
                 </div>
@@ -328,8 +367,9 @@ function TeamPage({
                   <Label htmlFor="member-status">Status</Label>
                   <select
                     id="member-status"
+                    value={form.status}
+                    onChange={(e) => updateField('status', e.target.value)}
                     className="flex h-10 w-full rounded-lg border border-[var(--pw-border)] bg-[var(--pw-bg)] px-3 py-2 text-sm text-[var(--pw-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pw-primary)]/40"
-                    {...register('status')}
                   >
                     <option value="Active">Active</option>
                     <option value="Away">Away</option>
@@ -340,12 +380,7 @@ function TeamPage({
                   <Button type="submit" className="flex-1" size="lg" disabled={isSubmitting}>
                     Update Member
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    onClick={handleCancelEdit}
-                  >
+                  <Button type="button" variant="outline" size="lg" onClick={handleCancelEdit}>
                     Cancel
                   </Button>
                 </div>
@@ -381,13 +416,16 @@ function TeamPage({
               <div className={`grid gap-3 ${isAdmin && (editingId || reportingMember) ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
                 {members.map((member) => {
                   const isSelf = member.id === currentUser?.id
+                  const isAccountActive = member.isActive !== false
                   return (
                     <div
                       key={member.id}
                       className={`rounded-xl border p-4 transition-colors ${
                         editingId === member.id || reportingMember?.id === member.id
                           ? 'border-[var(--pw-primary)] bg-[var(--pw-surface-alt)]'
-                          : 'border-[var(--pw-border)] bg-[var(--pw-bg)]'
+                          : !isAccountActive
+                            ? 'border-[var(--pw-danger)]/30 bg-[var(--pw-bg)]/60 opacity-85'
+                            : 'border-[var(--pw-border)] bg-[var(--pw-bg)]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -404,6 +442,11 @@ function TeamPage({
                             {member.isAdmin && (
                               <span className="rounded-full border border-[var(--pw-primary)]/40 bg-[var(--pw-primary)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pw-primary)]">
                                 Admin
+                              </span>
+                            )}
+                            {!isAccountActive && (
+                              <span className="rounded-full border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pw-danger)]">
+                                Deactivated
                               </span>
                             )}
                             {isAdmin && member.reported && (
@@ -436,12 +479,7 @@ function TeamPage({
                       )}
                       {isAdmin && (
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleStartEdit(member)}
-                          >
+                          <Button type="button" variant="outline" size="sm" onClick={() => handleStartEdit(member)}>
                             <EditIcon />
                             <span>Edit</span>
                           </Button>
@@ -449,22 +487,37 @@ function TeamPage({
                             <>
                               <Button
                                 type="button"
+                                variant={isAccountActive ? 'outline' : 'secondary'}
+                                size="sm"
+                                disabled={togglingId === member.id}
+                                onClick={() => handleToggleActivation(member)}
+                                className={
+                                  isAccountActive
+                                    ? 'border-[var(--pw-warning)]/40 text-[var(--pw-warning)] hover:bg-[var(--pw-warning)]/10'
+                                    : 'border border-[var(--pw-success)]/40 bg-[var(--pw-success)]/10 text-[var(--pw-success)] hover:bg-[var(--pw-success)]/20'
+                                }
+                              >
+                                <span>
+                                  {togglingId === member.id
+                                    ? isAccountActive
+                                      ? 'Deactivating...'
+                                      : 'Activating...'
+                                    : isAccountActive
+                                      ? 'Deactivate'
+                                      : 'Activate'}
+                                </span>
+                              </Button>
+                              <Button
+                                type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() =>
-                                  member.reported
-                                    ? handleClearReport(member)
-                                    : handleStartReport(member)
+                                  member.reported ? handleClearReport(member) : handleStartReport(member)
                                 }
                               >
                                 <span>{member.reported ? 'Clear Report' : 'Report'}</span>
                               </Button>
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => handleDelete(member)}
-                              >
+                              <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(member)}>
                                 <TrashIcon />
                                 <span>Delete</span>
                               </Button>

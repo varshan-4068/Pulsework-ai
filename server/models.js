@@ -9,6 +9,8 @@ export const User = mongoose.model(
       passwordHash: { type: String, required: true },
       role: { type: String, default: 'Member', trim: true },
       status: { type: String, enum: ['Active', 'Away'], default: 'Active' },
+      isActive: { type: Boolean, default: true },
+      deactivatedAt: { type: Date, default: null },
       isAdmin: { type: Boolean, default: false },
       lastLoginAt: { type: Date, default: Date.now },
       reported: { type: Boolean, default: false },
@@ -34,19 +36,6 @@ export const Task = mongoose.model(
   ),
 )
 
-export const Member = mongoose.model(
-  'Member',
-  new mongoose.Schema(
-    {
-      name: { type: String, required: true, trim: true },
-      role: { type: String, required: true, trim: true },
-      email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-      status: { type: String, enum: ['Active', 'Away'], default: 'Active' },
-    },
-    { timestamps: true },
-  ),
-)
-
 export const File = mongoose.model(
   'File',
   new mongoose.Schema(
@@ -58,6 +47,26 @@ export const File = mongoose.model(
       resourceType: { type: String, default: 'auto' },
       bytes: { type: Number, default: 0 },
       uploadedBy: { type: String, default: 'workspace' },
+    },
+    { timestamps: true },
+  ),
+)
+
+export const Notification = mongoose.model(
+  'Notification',
+  new mongoose.Schema(
+    {
+      title: { type: String, required: true, trim: true },
+      message: { type: String, required: true, trim: true },
+      type: {
+        type: String,
+        enum: ['account_activated', 'account_deactivated', 'info'],
+        default: 'info',
+      },
+      actorName: { type: String, default: 'Admin', trim: true },
+      targetName: { type: String, default: '', trim: true },
+      readBy: [{ type: String }],
+      dismissedBy: [{ type: String }],
     },
     { timestamps: true },
   ),

@@ -1,44 +1,8 @@
 import bcrypt from 'bcrypt'
 import { Router } from 'express'
-import { requireAuth, signToken } from '../config/jwt.js'
+import { loginRateLimiter, registerRateLimiter, requireAuth, signToken, validatePassword } from '../config/auth.js'
 import { User } from '../models.js'
-
-const router = Router()
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const authHits = new Map()
-
-function rateLimitAuth(req, res, next) {
-  const ip = req.ip || 'unknown'
-  const now = Date.now()
-  const windowMs = 15 * 60 * 1000
-  const entry = authHits.get(ip)
-  if (!entry || now > entry.resetAt) {
-    authHits.set(ip, { count: 1, resetAt: now + windowMs })
-    return next()
-  }
-  if (entry.count >= 30) {
-    return res.status(429).json({ message: 'Too many attempts. Please try again later.' })
-  }
-  entry.count += 1
-  return next()
-}
-
-function toAuthUser(doc) {
-  const isAdmin = Boolean(doc.isAdmin)
-  return {
-    id: doc._id.toString(),
-    fullName: doc.fullName,
-    email: doc.email,
-    isAdmin,
-    role: doc.role || (isAdmin ? 'Admin' : 'Member'),
-    status: doc.status || 'Active',
-  }
-}
-
-function isAdminEmail(email) {
-  const configured = process.env.ADMIN_EMAIL?.trim().toLowerCase()
-  return Boolean(configured && configured === email.toLowerCase())
-}
+import { EMAIL_RE, isAdminEmail, toAuthUser } from '../utils.js'
 
 export async function ensureDefaultAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
@@ -58,6 +22,7 @@ export async function ensureDefaultAdmin() {
   const existing = await User.findOne({ email })
   if (existing) {
     existing.isAdmin = true
+    existing.isActive = true
     if (passwordHashEnv) existing.passwordHash = passwordHashEnv
     if (!existing.role || existing.role === 'Member') existing.role = 'Admin'
     await existing.save()
@@ -77,14 +42,20 @@ export async function ensureDefaultAdmin() {
   console.log(`Admin account ready: ${email}`)
 }
 
-router.post('/register', rateLimitAuth, async (req, res) => {
+const router = Router()
+
+router.post('/register', registerRateLimiter, async (req, res) => {
   try {
     const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : ''
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
     const password = typeof req.body?.password === 'string' ? req.body.password : ''
 
-    if (fullName.length < 2 || fullName.length > 100 || !EMAIL_RE.test(email) || password.length < 6 || password.length > 128) {
-      return res.status(400).json({ message: 'Provide a valid name, email, and password (6+ characters)' })
+    if (fullName.length < 2 || fullName.length > 100 || !EMAIL_RE.test(email)) {
+      return res.status(400).json({ message: 'Provide a valid name and email address' })
+    }
+    const passwordError = validatePassword(password)
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError })
     }
     if (isAdminEmail(email)) {
       return res.status(403).json({ message: 'This email is reserved for the workspace admin' })
@@ -92,6 +63,7 @@ router.post('/register', rateLimitAuth, async (req, res) => {
     if (await User.findOne({ email })) {
       return res.status(409).json({ message: 'Email is already registered' })
     }
+
     const passwordHash = await bcrypt.hash(password, 10)
     const created = await User.create({
       fullName,
@@ -110,7 +82,7 @@ router.post('/register', rateLimitAuth, async (req, res) => {
   }
 })
 
-router.post('/login', rateLimitAuth, async (req, res) => {
+router.post('/login', loginRateLimiter, async (req, res) => {
   try {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
     const password = typeof req.body?.password === 'string' ? req.body.password : ''
@@ -120,6 +92,9 @@ router.post('/login', rateLimitAuth, async (req, res) => {
     const found = await User.findOne({ email })
     if (!found || !(await bcrypt.compare(password, found.passwordHash))) {
       return res.status(401).json({ message: 'Invalid email or password' })
+    }
+    if (found.isActive === false) {
+      return res.status(403).json({ message: 'Your account has been deactivated. Contact an administrator.' })
     }
     found.lastLoginAt = new Date()
     found.isAdmin = isAdminEmail(found.email)
@@ -137,6 +112,9 @@ router.get('/me', requireAuth, async (req, res) => {
     const found = await User.findById(req.user.id)
     if (!found) {
       return res.status(401).json({ message: 'User account not found' })
+    }
+    if (found.isActive === false) {
+      return res.status(403).json({ message: 'Your account has been deactivated. Contact an administrator.' })
     }
     res.json({ user: toAuthUser(found) })
   } catch (err) {
