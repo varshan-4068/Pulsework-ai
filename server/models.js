@@ -34,6 +34,9 @@ export const User = mongoose.model(
       reported: { type: Boolean, default: false },
       reportReason: { type: String, default: '', trim: true },
       reportedAt: { type: Date, default: null },
+      failedLoginAttempts: { type: Number, default: 0 },
+      isLocked: { type: Boolean, default: false },
+      lockedAt: { type: Date, default: null },
     },
     { timestamps: true },
   ),
@@ -87,6 +90,8 @@ export const Notification = mongoose.model(
         enum: [
           'account_activated',
           'account_deactivated',
+          'account_locked',
+          'account_unlocked',
           'signup_request',
           'account_approved',
           'account_rejected',

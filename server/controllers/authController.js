@@ -1,7 +1,10 @@
 import bcrypt from 'bcrypt'
 import { signToken, validatePassword } from '../config/auth.js'
+import logger, { authLogger } from '../config/logger.js'
 import { Notification, Team, User } from '../models.js'
-import { EMAIL_RE, isAdminEmail, toAuthUser, toDto, toMemberDto } from '../utils.js'
+import { EMAIL_RE, emitNotification, isAdminEmail, toAuthUser, toDto, toMemberDto } from '../utils.js'
+
+const MAX_FAILED_LOGIN_ATTEMPTS = 5
 
 export async function ensureDefaultAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
@@ -9,7 +12,7 @@ export async function ensureDefaultAdmin() {
   const passwordEnv = process.env.ADMIN_PASSWORD
 
   if (!email || (!passwordHashEnv && !passwordEnv)) {
-    console.warn('Admin account not seeded: set ADMIN_EMAIL and ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD) in server/.env')
+    logger.warn('Admin account not seeded: set ADMIN_EMAIL and ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD) in server/.env')
     return
   }
 
@@ -30,6 +33,9 @@ export async function ensureDefaultAdmin() {
   if (existing) {
     existing.isAdmin = true
     existing.isActive = true
+    existing.isLocked = false
+    existing.lockedAt = null
+    existing.failedLoginAttempts = 0
     existing.approvalStatus = 'approved'
     existing.team = adminTeam._id
     if (passwordHashEnv) existing.passwordHash = passwordHashEnv
@@ -51,7 +57,7 @@ export async function ensureDefaultAdmin() {
     status: 'Active',
     lastLoginAt: new Date(),
   })
-  console.log(`Admin account ready: ${email}`)
+  logger.info(`Admin account ready: ${email}`)
 }
 
 export function createAuthController(getIO) {
@@ -107,12 +113,14 @@ export function createAuthController(getIO) {
         io.to('admins').emit('workspace:signup-request', toMemberDto(created, true))
       }
 
+      authLogger.info(`User registration requested: ${created.email} (${created.fullName}) ip=${req.ip}`)
+
       res.status(201).json({
         pendingApproval: true,
         message: 'Account request submitted. An administrator must approve your sign-in and assign you to a team before you can log in.',
       })
     } catch (err) {
-      console.error('Register error:', err.message)
+      authLogger.error(`Register error: ${err.message}`)
       res.status(500).json({ message: 'Unable to create account' })
     }
   }
@@ -125,29 +133,82 @@ export function createAuthController(getIO) {
         return res.status(400).json({ message: 'Valid email and password are required' })
       }
       const found = await User.findOne({ email }).populate('team', 'name')
-      if (!found || !(await bcrypt.compare(password, found.passwordHash))) {
+      if (!found) {
+        authLogger.warn(`User login failed (invalid credentials): email=${email} ip=${req.ip}`)
         return res.status(401).json({ message: 'Invalid email or password' })
       }
+      if (found.isLocked) {
+        authLogger.warn(`User login blocked (locked): email=${found.email} ip=${req.ip}`)
+        return res.status(423).json({
+          locked: true,
+          message: 'Your account is locked after multiple incorrect password attempts. Please ask an administrator to unlock it.',
+        })
+      }
+      if (!(await bcrypt.compare(password, found.passwordHash))) {
+        const nextAttempts = (found.failedLoginAttempts || 0) + 1
+        found.failedLoginAttempts = nextAttempts
+
+        if (nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+          found.isLocked = true
+          found.lockedAt = new Date()
+          await found.save()
+
+          await emitNotification(Notification, getIO, {
+            title: 'Account Locked',
+            message: `${found.fullName} (${found.email}) was locked after ${MAX_FAILED_LOGIN_ATTEMPTS} incorrect password attempts and requires an admin to unlock it.`,
+            type: 'account_locked',
+            actorName: found.fullName,
+            targetName: found.fullName,
+            audience: 'admins',
+          })
+
+          const io = typeof getIO === 'function' ? getIO() : null
+          if (io) {
+            io.to('admins').emit('workspace:member-updated', toMemberDto(found, true))
+          }
+
+          authLogger.warn(`User account locked after ${MAX_FAILED_LOGIN_ATTEMPTS} failed login attempts: email=${found.email} ip=${req.ip}`)
+          return res.status(423).json({
+            locked: true,
+            message: `Your account has been locked after ${MAX_FAILED_LOGIN_ATTEMPTS} incorrect password attempts. Please ask an administrator to unlock it.`,
+          })
+        }
+
+        await found.save()
+        const remaining = MAX_FAILED_LOGIN_ATTEMPTS - nextAttempts
+        authLogger.warn(`User login failed (invalid credentials, ${nextAttempts}/${MAX_FAILED_LOGIN_ATTEMPTS}): email=${email} ip=${req.ip}`)
+        return res.status(401).json({
+          message: `Invalid email or password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining before account lock.`,
+          remainingAttempts: remaining,
+        })
+      }
       if (found.approvalStatus === 'pending') {
+        authLogger.warn(`User login blocked (pending approval): email=${found.email} ip=${req.ip}`)
         return res.status(403).json({
           message: 'Your account is pending admin approval and team assignment.',
         })
       }
       if (found.approvalStatus === 'rejected') {
+        authLogger.warn(`User login blocked (rejected): email=${found.email} ip=${req.ip}`)
         return res.status(403).json({
           message: 'Your registration request was declined by an administrator.',
         })
       }
       if (found.isActive === false) {
+        authLogger.warn(`User login blocked (deactivated): email=${found.email} ip=${req.ip}`)
         return res.status(403).json({ message: 'Your account has been deactivated. Contact an administrator.' })
       }
+      found.failedLoginAttempts = 0
+      found.isLocked = false
+      found.lockedAt = null
       found.lastLoginAt = new Date()
       found.isAdmin = isAdminEmail(found.email)
       await found.save()
       const user = toAuthUser(found)
+      authLogger.info(`User login succeeded: email=${found.email} id=${found._id} admin=${found.isAdmin} ip=${req.ip}`)
       res.json({ token: signToken(user), user })
     } catch (err) {
-      console.error('Login error:', err.message)
+      authLogger.error(`Login error: ${err.message}`)
       res.status(500).json({ message: 'Unable to sign in' })
     }
   }
@@ -167,9 +228,12 @@ export function createAuthController(getIO) {
       if (found.isActive === false) {
         return res.status(403).json({ message: 'Your account has been deactivated. Contact an administrator.' })
       }
+      if (found.isLocked) {
+        return res.status(423).json({ message: 'Your account is locked. Please ask an administrator to unlock it.' })
+      }
       res.json({ user: toAuthUser(found) })
     } catch (err) {
-      console.error('Auth me error:', err.message)
+      authLogger.error(`Auth me error: ${err.message}`)
       res.status(500).json({ message: 'Unable to verify session' })
     }
   }

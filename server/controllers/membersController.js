@@ -305,6 +305,39 @@ export function createMembersController(getIO) {
     }
   }
 
+  async function unlockMember(req, res) {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({ message: 'Invalid member ID' })
+      }
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
+      if (!existing) {
+        return res.status(404).json({ message: 'Member not found' })
+      }
+
+      existing.isLocked = false
+      existing.lockedAt = null
+      existing.failedLoginAttempts = 0
+      await existing.save()
+
+      const actorName = req.user.fullName || req.user.email || 'Admin'
+      const memberTeamId = existing.team?._id?.toString() || null
+      const notification = await notifyAdminChange(req, {
+        title: 'Account Unlocked',
+        message: `${existing.fullName} (${existing.email}) was unlocked by ${actorName}.`,
+        type: 'account_unlocked',
+        targetName: existing.fullName,
+        audience: memberTeamId ? 'team' : 'admins',
+        teamId: memberTeamId,
+        member: existing,
+      })
+
+      res.json({ member: toMemberDto(existing, true), notification })
+    } catch (err) {
+      res.status(400).json({ message: err.message })
+    }
+  }
+
   async function deleteMember(req, res) {
     try {
       if (!mongoose.isValidObjectId(req.params.id)) {
@@ -342,6 +375,7 @@ export function createMembersController(getIO) {
     updateMember,
     reportMember,
     toggleMemberActivation,
+    unlockMember,
     deleteMember,
   }
 }

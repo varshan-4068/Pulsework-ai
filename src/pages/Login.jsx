@@ -27,7 +27,6 @@ function LoginPage({ onAuthSuccess }) {
   const {
     isRateLimited,
     formattedRemaining,
-    recordFailure,
     recordRateLimitResponse,
     resetAttempts,
   } = useAuthRateLimit('pw-rate-limit-login')
@@ -58,8 +57,6 @@ function LoginPage({ onAuthSuccess }) {
     } catch (error) {
       if (error?.response?.status === 429) {
         recordRateLimitResponse(error)
-      } else {
-        recordFailure()
       }
       setErrorMessage(getApiErrorMessage(error, 'Unable to sign in'))
     } finally {

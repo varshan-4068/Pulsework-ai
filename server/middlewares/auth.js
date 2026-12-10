@@ -10,7 +10,7 @@ export async function requireAuth(req, res, next) {
   try {
     const payload = verifyToken(token)
     const dbUser = await User.findById(payload.id)
-      .select('email fullName isAdmin isActive approvalStatus team')
+      .select('email fullName isAdmin isActive isLocked approvalStatus team')
       .populate('team', 'name')
     if (!dbUser) {
       return res.status(401).json({ message: 'Invalid or expired token' })
@@ -23,6 +23,9 @@ export async function requireAuth(req, res, next) {
     }
     if (dbUser.isActive === false) {
       return res.status(403).json({ message: 'Your account has been deactivated. Contact an administrator.' })
+    }
+    if (dbUser.isLocked) {
+      return res.status(423).json({ message: 'Your account is locked. Please ask an administrator to unlock it.' })
     }
     req.user = {
       id: dbUser._id.toString(),

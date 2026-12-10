@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { cloudinary, hasCloudConfig, uploadToCloud } from '../config/cloudinary.js'
+import { eventLogger } from '../config/logger.js'
 import { File, Notification, Team } from '../models.js'
 import { emitNotification, toDto } from '../utils.js'
 
@@ -102,7 +103,7 @@ export function createFilesController(getIO) {
         message: 'File size limit exceeded. Maximum allowed file size is 10 MB.',
       })
     }
-    console.error('File upload error:', err.message)
+    eventLogger.error(`File upload error: ${err.message}`)
     res.status(500).json({ message: 'Failed to upload file' })
   }
 }
@@ -158,7 +159,7 @@ export function createFilesController(getIO) {
 
     res.json({ deleted: true, id: req.params.id })
   } catch (err) {
-    console.error('File delete error:', err.message)
+    eventLogger.error(`File delete error: ${err.message}`)
     res.status(500).json({ message: 'Failed to delete file' })
   }
 }

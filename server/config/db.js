@@ -1,11 +1,12 @@
 import mongoose from 'mongoose'
+import logger from './logger.js'
 
 export async function connectDB(uri) {
   try {
     await mongoose.connect(uri)
-    console.log(`Connected to MongoDB at ${uri}`)
+    logger.info(`Connected to MongoDB at ${uri}`)
   } catch (err) {
-    console.error('MongoDB connection error:', err.message)
+    logger.error(`MongoDB connection error: ${err.message}`)
     process.exit(1)
   }
 }

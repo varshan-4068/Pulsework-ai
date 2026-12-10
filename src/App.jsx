@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { io } from 'socket.io-client'
-import api, { clearSession, getStoredUser, getToken, NotificationContext, saveSession } from '@/helpers'
+import api, { clearSession, getStoredUser, getToken, NotificationContext, saveSession, SOCKET_URL } from '@/helpers'
 import AIPage from '@/pages/AI'
 import ApprovalsPage from '@/pages/Approvals'
 import DashboardPage from '@/pages/Dashboard'
@@ -123,7 +123,9 @@ function App() {
     const token = getToken()
     if (!user?.id || !token) return undefined
 
-    const socket = io({ auth: { token } })
+    const socket = SOCKET_URL
+      ? io(SOCKET_URL, { auth: { token } })
+      : io({ auth: { token } })
 
     socket.on('workspace:notification', (notification) => {
       setNotifications((prev) =>
@@ -243,6 +245,22 @@ function App() {
 
   async function handleToggleMemberActivation(memberId, isActive) {
     const res = await api.patch(`/members/${memberId}/activation`, { isActive })
+    if (res.data?.member) {
+      setMembers((prev) => prev.map((member) => (member.id === memberId ? res.data.member : member)))
+    }
+    if (res.data?.notification) {
+      setNotifications((prev) =>
+        prev.some((n) => n.id === res.data.notification.id)
+          ? prev
+          : [res.data.notification, ...prev],
+      )
+      setLatestToast(res.data.notification)
+    }
+    return res.data
+  }
+
+  async function handleUnlockMember(memberId) {
+    const res = await api.post(`/members/${memberId}/unlock`)
     if (res.data?.member) {
       setMembers((prev) => prev.map((member) => (member.id === memberId ? res.data.member : member)))
     }
@@ -388,6 +406,7 @@ function App() {
                   onDeleteMember={handleDeleteMember}
                   onReportMember={handleReportMember}
                   onToggleActivation={handleToggleMemberActivation}
+                  onUnlockMember={handleUnlockMember}
                   onCreateTeam={handleCreateTeam}
                   onEditTeam={handleEditTeam}
                   onDeleteTeam={handleDeleteTeam}

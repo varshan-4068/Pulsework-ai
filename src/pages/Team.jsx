@@ -36,6 +36,7 @@ function TeamPage({
   onDeleteMember,
   onReportMember,
   onToggleActivation,
+  onUnlockMember,
   onCreateTeam,
   onEditTeam,
   onDeleteTeam,
@@ -49,6 +50,7 @@ function TeamPage({
   const [reportReason, setReportReason] = useState('')
   const [isReporting, setIsReporting] = useState(false)
   const [togglingId, setTogglingId] = useState(null)
+  const [unlockingId, setUnlockingId] = useState(null)
   const [teamFilter, setTeamFilter] = useState('All')
   const [teamForm, setTeamForm] = useState(EMPTY_TEAM_FORM)
   const [editingTeamId, setEditingTeamId] = useState(null)
@@ -192,6 +194,21 @@ function TeamPage({
       )
     } finally {
       setTogglingId(null)
+    }
+  }
+
+  async function handleUnlock(member) {
+    if (!isAdmin || !onUnlockMember) return
+    setErrorMessage('')
+    setStatusMessage('')
+    setUnlockingId(member.id)
+    try {
+      await onUnlockMember(member.id)
+      setStatusMessage(`Unlocked account for "${member.name}".`)
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Failed to unlock account'))
+    } finally {
+      setUnlockingId(null)
     }
   }
 
@@ -678,6 +695,11 @@ function TeamPage({
                                 Deactivated
                               </span>
                             )}
+                            {member.isLocked && (
+                              <span className="rounded-full border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pw-danger)]">
+                                Locked
+                              </span>
+                            )}
                             {isAdmin && member.reported && (
                               <span className="rounded-full border border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pw-danger)]">
                                 Reported
@@ -719,6 +741,20 @@ function TeamPage({
                           </Button>
                           {!isSelf && (
                             <>
+                              {member.isLocked && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={unlockingId === member.id}
+                                  onClick={() => handleUnlock(member)}
+                                  className="border border-[var(--pw-success)]/40 bg-[var(--pw-success)]/10 text-[var(--pw-success)] hover:bg-[var(--pw-success)]/20"
+                                >
+                                  <span>
+                                    {unlockingId === member.id ? 'Unlocking...' : 'Unlock'}
+                                  </span>
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant={isAccountActive ? 'outline' : 'secondary'}

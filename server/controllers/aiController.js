@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
+import { eventLogger } from '../config/logger.js'
 import { File, Task, User } from '../models.js'
 
 function sanitizeAIOutput(output) {
@@ -137,7 +138,7 @@ export async function askAI(req, res) {
       },
     })
   } catch (err) {
-    console.error('AI error:', err.message)
+    eventLogger.error(`AI error: ${err.message}`)
     res.status(500).json({ message: 'Failed to generate AI response' })
   }
 }

@@ -13,6 +13,7 @@ export function createMembersRouter(getIO) {
     updateMember,
     reportMember,
     toggleMemberActivation,
+    unlockMember,
     deleteMember,
   } = createMembersController(getIO)
 
@@ -24,6 +25,7 @@ export function createMembersRouter(getIO) {
   router.put('/:id', requireAuth, requireAdmin, updateMember)
   router.post('/:id/report', requireAuth, requireAdmin, reportMember)
   router.patch('/:id/activation', requireAuth, requireAdmin, toggleMemberActivation)
+  router.post('/:id/unlock', requireAuth, requireAdmin, unlockMember)
   router.delete('/:id', requireAuth, requireAdmin, deleteMember)
 
   return router

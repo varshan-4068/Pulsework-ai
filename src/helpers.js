@@ -27,8 +27,12 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY)
 }
 
+const rawApiOrigin = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+
+export const SOCKET_URL = rawApiOrigin || undefined
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: rawApiOrigin ? `${rawApiOrigin}/api` : '/api',
   headers: { 'Content-Type': 'application/json' },
 })
 

@@ -1,6 +1,7 @@
 import { Server } from 'socket.io'
 import { User } from '../models.js'
 import { verifyToken } from './auth.js'
+import { socketLogger } from './logger.js'
 
 export function initSocket(server, clientOrigin) {
   const io = new Server(server, {
@@ -10,7 +11,10 @@ export function initSocket(server, clientOrigin) {
   io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token || ''
-      if (!token) return next(new Error('Authentication required'))
+      if (!token) {
+        socketLogger.warn(`Socket auth failed (missing token): socketId=${socket.id}`)
+        return next(new Error('Authentication required'))
+      }
 
       const payload = verifyToken(token)
       const dbUser = await User.findById(payload.id).select('email fullName isAdmin isActive approvalStatus team')
@@ -20,6 +24,7 @@ export function initSocket(server, clientOrigin) {
         dbUser.approvalStatus === 'pending' ||
         dbUser.approvalStatus === 'rejected'
       ) {
+        socketLogger.warn(`Socket auth failed (unauthorized user): userId=${payload.id} socketId=${socket.id}`)
         return next(new Error('Unauthorized'))
       }
 
@@ -32,6 +37,7 @@ export function initSocket(server, clientOrigin) {
       }
       return next()
     } catch {
+      socketLogger.warn(`Socket auth failed (invalid token): socketId=${socket.id}`)
       return next(new Error('Invalid token'))
     }
   })
@@ -45,6 +51,11 @@ export function initSocket(server, clientOrigin) {
     if (socket.user.teamId) {
       socket.join(`team:${socket.user.teamId}`)
     }
+    socketLogger.info(`Socket connected: email=${socket.user.email} socketId=${socket.id}`)
+
+    socket.on('disconnect', (reason) => {
+      socketLogger.info(`Socket disconnected: email=${socket.user.email} socketId=${socket.id} reason=${reason}`)
+    })
   })
 
   return io

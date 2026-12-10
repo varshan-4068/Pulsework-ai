@@ -39,6 +39,16 @@ const TYPE_STYLES = {
     label: 'Deactivated',
     dot: 'bg-[var(--pw-danger)]',
   },
+  account_locked: {
+    badge: 'border-[var(--pw-danger)]/40 bg-[var(--pw-danger)]/10 text-[var(--pw-danger)]',
+    label: 'Account Locked',
+    dot: 'bg-[var(--pw-danger)]',
+  },
+  account_unlocked: {
+    badge: 'border-[var(--pw-success)]/40 bg-[var(--pw-success)]/10 text-[var(--pw-success)]',
+    label: 'Unlocked',
+    dot: 'bg-[var(--pw-success)]',
+  },
   signup_request: {
     badge: 'border-[var(--pw-warning)]/40 bg-[var(--pw-warning)]/10 text-[var(--pw-warning)]',
     label: 'Sign-in Request',

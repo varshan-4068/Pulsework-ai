@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import logger from '../config/logger.js'
 import { File, Notification, Task, Team, User } from '../models.js'
 import { emitNotification, toDto } from '../utils.js'
 
@@ -204,12 +205,12 @@ export async function ensureExistingMembersHaveTeam() {
     memberTeamName = targetTeam.name
 
     if (result.modifiedCount > 0) {
-      console.log(`Assigned ${result.modifiedCount} existing member(s) to team "${targetTeam.name}"`)
+      logger.info(`Assigned ${result.modifiedCount} existing member(s) to team "${targetTeam.name}"`)
     }
   }
 
   if (adminResult.modifiedCount > 0) {
-    console.log(`Assigned ${adminResult.modifiedCount} admin user(s) to team "Admin"`)
+    logger.info(`Assigned ${adminResult.modifiedCount} admin user(s) to team "Admin"`)
   }
 
   return {

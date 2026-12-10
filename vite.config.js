@@ -1,14 +1,30 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-function cspHashPlugin() {
+function getConnectSrcOrigins(apiUrl) {
+  if (!apiUrl) return []
+  try {
+    const parsed = new URL(apiUrl)
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+    return [parsed.origin, `${wsProtocol}//${parsed.host}`]
+  } catch {
+    return []
+  }
+}
+
+function cspHashPlugin(mode) {
   let isServe = false
+  const env = loadEnv(mode, __dirname, 'VITE_')
+  const apiUrl = (process.env.VITE_API_URL || env.VITE_API_URL || '').trim()
+  const extraConnectSrc = getConnectSrcOrigins(apiUrl)
+
   return {
     name: 'csp-hash-plugin',
     configResolved(config) {
@@ -27,7 +43,10 @@ function cspHashPlugin() {
           }
         }
         const scriptSrc = ["'self'", ...scriptHashes].join(' ')
-        const connectSrc = isServe ? "'self' ws://localhost:* http://localhost:5000" : "'self'"
+        const connectSrcList = isServe
+          ? ["'self'", 'ws://localhost:*', 'http://localhost:5000', ...extraConnectSrc]
+          : ["'self'", ...extraConnectSrc]
+        const connectSrc = [...new Set(connectSrcList)].join(' ')
         const policy = [
           "default-src 'self'",
           `script-src ${scriptSrc}`,
@@ -46,8 +65,8 @@ function cspHashPlugin() {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), cspHashPlugin()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), cspHashPlugin(mode)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -66,4 +85,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
