@@ -174,26 +174,37 @@ export function createTeamsController(getIO) {
 }
 
 export async function ensureExistingMembersHaveTeam() {
-  let adminTeam = await Team.findOne({ name: 'Admin' })
+  const adminTeams = await Team.find({ name: { $regex: /^admin$/i } }).sort({ createdAt: 1 })
+  let adminTeam = adminTeams[0] || null
   if (!adminTeam) {
     adminTeam = await Team.create({
       name: 'Admin',
       description: 'Workspace administrators team',
     })
   }
+  const adminTeamIds = adminTeams.length > 0 ? adminTeams.map((t) => t._id) : [adminTeam._id]
 
   const adminResult = await User.updateMany(
-    { isAdmin: true, team: { $ne: adminTeam._id } },
+    { isAdmin: true, team: { $nin: adminTeamIds } },
     { $set: { team: adminTeam._id } },
   )
 
   const adminPromoteResult = await User.updateMany(
     {
-      team: adminTeam._id,
+      team: { $in: adminTeamIds },
       approvalStatus: { $nin: ['pending', 'rejected'] },
       isAdmin: { $ne: true },
     },
     { $set: { isAdmin: true } },
+  )
+
+  await User.updateMany(
+    {
+      team: { $in: adminTeamIds },
+      approvalStatus: { $nin: ['pending', 'rejected'] },
+      $or: [{ role: 'Member' }, { role: '' }, { role: null }, { role: { $exists: false } }],
+    },
+    { $set: { role: 'Admin' } },
   )
 
   const unassignedFilter = {

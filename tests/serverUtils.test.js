@@ -9,6 +9,7 @@ import {
   isAdminEmail,
   isAdminTeamName,
   resolveIsAdmin,
+  resolveRole,
   emitNotification,
 } from '../server/utils.js'
 
@@ -227,6 +228,27 @@ describe('server/utils', () => {
       expect(toAuthUser(adminTeamMember).isAdmin).toBe(true)
       expect(toAuthUser(adminTeamMember).role).toBe('Admin')
       expect(toMemberDto(adminTeamMember, true).isAdmin).toBe(true)
+    })
+
+    test('upgrades default Member role to Admin for Admin team members while preserving custom roles', () => {
+      const defaultRoleAdminMember = {
+        _id: { toString: () => 'user-2b' },
+        fullName: 'Gmail Admin',
+        email: 'admin@gmail.com',
+        isAdmin: false,
+        role: 'Member',
+        team: { _id: { toString: () => 'team-admin' }, name: 'Admin' },
+      }
+      const customRoleAdminMember = {
+        ...defaultRoleAdminMember,
+        role: 'Security Admin',
+      }
+
+      expect(resolveRole('Member', true)).toBe('Admin')
+      expect(toAuthUser(defaultRoleAdminMember).isAdmin).toBe(true)
+      expect(toAuthUser(defaultRoleAdminMember).role).toBe('Admin')
+      expect(toMemberDto(defaultRoleAdminMember, true).role).toBe('Admin')
+      expect(toAuthUser(customRoleAdminMember).role).toBe('Security Admin')
     })
 
     test('keeps non-Admin team members as non-admin when isAdmin is false', () => {

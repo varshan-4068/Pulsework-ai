@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt'
 import { signToken, validatePassword } from '../config/auth.js'
 import logger, { authLogger } from '../config/logger.js'
 import { Notification, Team, User } from '../models.js'
-import { EMAIL_RE, emitNotification, isAdminEmail, isAdminTeamName, toAuthUser, toDto, toMemberDto } from '../utils.js'
+import { EMAIL_RE, emitNotification, isAdminEmail, resolveIsAdmin, resolveRole, toAuthUser, toDto, toMemberDto } from '../utils.js'
 
 const MAX_FAILED_LOGIN_ATTEMPTS = 5
 
@@ -197,7 +197,8 @@ export function createAuthController(getIO) {
       found.isLocked = false
       found.lockedAt = null
       found.lastLoginAt = new Date()
-      found.isAdmin = isAdminEmail(found.email) || isAdminTeamName(found.team?.name)
+      found.isAdmin = resolveIsAdmin(found)
+      found.role = resolveRole(found.role, found.isAdmin)
       await found.save()
       const user = toAuthUser(found)
       authLogger.info(`User login succeeded: email=${found.email} id=${found._id} admin=${found.isAdmin} ip=${req.ip}`)

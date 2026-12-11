@@ -38,6 +38,11 @@ export function resolveIsAdmin(userDoc) {
   return Boolean(userDoc.isAdmin || isAdminTeamName(teamName) || isAdminEmail(userDoc.email || ''))
 }
 
+export function resolveRole(role, isAdmin) {
+  if (isAdmin && (!role || role === 'Member')) return 'Admin'
+  return role || (isAdmin ? 'Admin' : 'Member')
+}
+
 export function toAuthUser(doc) {
   const isAdmin = resolveIsAdmin(doc)
   const { teamId, teamName } = extractTeamInfo(doc.team)
@@ -51,7 +56,7 @@ export function toAuthUser(doc) {
     approvalStatus: doc.approvalStatus || 'approved',
     teamId,
     teamName,
-    role: doc.role || (isAdmin ? 'Admin' : 'Member'),
+    role: resolveRole(doc.role, isAdmin),
     status: doc.status || 'Active',
   }
 }
@@ -63,7 +68,7 @@ export function toMemberDto(userDoc, includeAdmin = false) {
     id: userDoc._id.toString(),
     name: userDoc.fullName,
     email: userDoc.email,
-    role: userDoc.role || (isAdmin ? 'Admin' : 'Member'),
+    role: resolveRole(userDoc.role, isAdmin),
     status: userDoc.status || 'Active',
     isActive: userDoc.isActive !== false,
     isLocked: Boolean(userDoc.isLocked),

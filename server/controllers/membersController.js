@@ -103,7 +103,10 @@ export function createMembersController(getIO) {
 
       const isAdminTeam = isAdminTeamName(teamDoc.name)
       const requestedRole = typeof req.body?.role === 'string' ? req.body.role.trim() : ''
-      const role = requestedRole || (isAdminTeam ? 'Admin' : existing.role || 'Member')
+      const role =
+        isAdminTeam && (!requestedRole || requestedRole === 'Member')
+          ? 'Admin'
+          : requestedRole || existing.role || 'Member'
       existing.approvalStatus = 'approved'
       existing.isActive = true
       existing.deactivatedAt = null
