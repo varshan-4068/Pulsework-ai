@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { io } from 'socket.io-client'
 import api, { clearSession, getStoredUser, getToken, NotificationContext, saveSession, SOCKET_URL } from '@/helpers'
@@ -48,6 +48,7 @@ function App() {
   const [notifications, setNotifications] = useState([])
   const [latestToast, setLatestToast] = useState(null)
   const [dbError, setDbError] = useState('')
+  const refreshWorkspaceRef = useRef(null)
 
   useEffect(() => {
     function handleSignoutEvent() {
@@ -97,6 +98,9 @@ function App() {
       handleWorkspaceError(err)
     }
   }
+  useEffect(() => {
+    refreshWorkspaceRef.current = refreshWorkspace
+  })
 
   useEffect(() => {
     if (!user) return
@@ -138,6 +142,9 @@ function App() {
       setMembers((prev) =>
         prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)),
       )
+      if (updated.id === user.id) {
+        refreshWorkspaceRef.current?.()
+      }
     })
 
     socket.on('workspace:member-deleted', ({ id }) => {
@@ -157,7 +164,7 @@ function App() {
     })
 
     return () => socket.disconnect()
-  }, [user?.id])
+  }, [user?.id, user?.isAdmin, user?.teamId])
 
   function handleAuthSuccess(token, authUser) {
     saveSession(token, authUser)
@@ -190,6 +197,8 @@ function App() {
         role: res.data.role,
         status: res.data.status,
         isAdmin: res.data.isAdmin,
+        teamId: res.data.teamId,
+        teamName: res.data.teamName,
       }
       saveSession(getToken(), nextUser)
       setUser(nextUser)

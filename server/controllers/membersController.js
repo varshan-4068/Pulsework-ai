@@ -21,14 +21,17 @@ export function createMembersController(getIO) {
     const io = typeof getIO === 'function' ? getIO() : null
     if (io) {
       if (member) {
+        const memberId = member._id.toString()
         const memberTeamId = member.team?._id?.toString() || member.team?.toString() || null
+        const memberPayload = toMemberDto(member, false)
+        const targetRooms = io.to('admins').to(`user:${memberId}`)
         if (memberTeamId) {
-          io.to('admins').to(`team:${memberTeamId}`).emit('workspace:member-updated', toMemberDto(member, false))
+          targetRooms.to(`team:${memberTeamId}`).emit('workspace:member-updated', memberPayload)
         } else {
-          io.to('admins').emit('workspace:member-updated', toMemberDto(member, false))
+          targetRooms.emit('workspace:member-updated', memberPayload)
         }
         if (member.isActive === false) {
-          io.to(`user:${member._id.toString()}`).emit('workspace:account-deactivated', {
+          io.to(`user:${memberId}`).emit('workspace:account-deactivated', {
             message: 'Your account has been deactivated by an administrator.',
           })
         }
@@ -93,7 +96,7 @@ export function createMembersController(getIO) {
         return res.status(404).json({ message: 'Selected team not found' })
       }
 
-      const existing = await User.findById(req.params.id).select('-passwordHash')
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
       if (!existing) {
         return res.status(404).json({ message: 'Sign-in request not found' })
       }
@@ -138,7 +141,7 @@ export function createMembersController(getIO) {
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({ message: 'Invalid user ID' })
       }
-      const existing = await User.findById(req.params.id).select('-passwordHash')
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
       if (!existing) {
         return res.status(404).json({ message: 'Sign-in request not found' })
       }
@@ -177,7 +180,7 @@ export function createMembersController(getIO) {
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({ message: 'Invalid member ID' })
       }
-      const existing = await User.findById(req.params.id).select('-passwordHash')
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
       if (!existing) return res.status(404).json({ message: 'Member not found' })
 
       const { name, role, email, status, teamId } = req.body
@@ -261,7 +264,9 @@ export function createMembersController(getIO) {
       const updated = await User.findByIdAndUpdate(req.params.id, updates, {
         new: true,
         runValidators: true,
-      }).select('-passwordHash')
+      })
+        .select('-passwordHash')
+        .populate('team', 'name')
       if (!updated) return res.status(404).json({ message: 'Member not found' })
 
       const actor = req.user.fullName || req.user.email || 'Admin'
@@ -289,7 +294,7 @@ export function createMembersController(getIO) {
       if (req.params.id === req.user.id) {
         return res.status(400).json({ message: 'You cannot deactivate your own admin account' })
       }
-      const existing = await User.findById(req.params.id).select('-passwordHash')
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
       if (!existing) {
         return res.status(404).json({ message: 'Member not found' })
       }
@@ -326,7 +331,7 @@ export function createMembersController(getIO) {
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({ message: 'Invalid member ID' })
       }
-      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name')
+      const existing = await User.findById(req.params.id).select('-passwordHash').populate('team', 'name').populate('team', 'name')
       if (!existing) {
         return res.status(404).json({ message: 'Member not found' })
       }
