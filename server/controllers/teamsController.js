@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import logger from '../config/logger.js'
 import { File, Notification, Task, Team, User } from '../models.js'
-import { emitNotification, toDto } from '../utils.js'
+import { emitNotification, isAdminTeamName, toDto } from '../utils.js'
 
 export function createTeamsController(getIO) {
   async function getTeams(req, res) {
@@ -94,6 +94,11 @@ export function createTeamsController(getIO) {
       if (name.length < 2 || name.length > 60) {
         return res.status(400).json({ message: 'Team name must be 2 to 60 characters' })
       }
+      const existingTeam = await Team.findById(req.params.id)
+      if (!existingTeam) return res.status(404).json({ message: 'Team not found' })
+      if (isAdminTeamName(existingTeam.name) && !isAdminTeamName(name)) {
+        return res.status(400).json({ message: 'The Admin team cannot be renamed' })
+      }
       updates.name = name
     }
     if (typeof req.body?.description === 'string') {
@@ -132,6 +137,9 @@ export function createTeamsController(getIO) {
     }
     const team = await Team.findById(req.params.id)
     if (!team) return res.status(404).json({ message: 'Team not found' })
+    if (isAdminTeamName(team.name)) {
+      return res.status(400).json({ message: 'The Admin team cannot be deleted' })
+    }
 
     const [memberCount, taskCount, fileCount] = await Promise.all([
       User.countDocuments({ team: team._id }),
@@ -179,6 +187,15 @@ export async function ensureExistingMembersHaveTeam() {
     { $set: { team: adminTeam._id } },
   )
 
+  const adminPromoteResult = await User.updateMany(
+    {
+      team: adminTeam._id,
+      approvalStatus: { $nin: ['pending', 'rejected'] },
+      isAdmin: { $ne: true },
+    },
+    { $set: { isAdmin: true } },
+  )
+
   const unassignedFilter = {
     isAdmin: { $ne: true },
     approvalStatus: { $nin: ['pending', 'rejected'] },
@@ -209,12 +226,14 @@ export async function ensureExistingMembersHaveTeam() {
     }
   }
 
-  if (adminResult.modifiedCount > 0) {
-    logger.info(`Assigned ${adminResult.modifiedCount} admin user(s) to team "Admin"`)
+  if (adminResult.modifiedCount > 0 || adminPromoteResult.modifiedCount > 0) {
+    logger.info(
+      `Synced Admin team membership (assigned=${adminResult.modifiedCount}, promoted=${adminPromoteResult.modifiedCount})`,
+    )
   }
 
   return {
-    adminUpdatedCount: adminResult.modifiedCount,
+    adminUpdatedCount: adminResult.modifiedCount + adminPromoteResult.modifiedCount,
     updatedCount: memberUpdatedCount,
     teamName: memberTeamName,
   }

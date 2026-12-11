@@ -28,8 +28,18 @@ export function toDto(doc) {
   return obj
 }
 
+export function isAdminTeamName(teamName) {
+  return typeof teamName === 'string' && teamName.trim().toLowerCase() === 'admin'
+}
+
+export function resolveIsAdmin(userDoc) {
+  if (!userDoc) return false
+  const { teamName } = extractTeamInfo(userDoc.team)
+  return Boolean(userDoc.isAdmin || isAdminTeamName(teamName) || isAdminEmail(userDoc.email || ''))
+}
+
 export function toAuthUser(doc) {
-  const isAdmin = Boolean(doc.isAdmin)
+  const isAdmin = resolveIsAdmin(doc)
   const { teamId, teamName } = extractTeamInfo(doc.team)
   return {
     id: doc._id.toString(),
@@ -47,7 +57,7 @@ export function toAuthUser(doc) {
 }
 
 export function toMemberDto(userDoc, includeAdmin = false) {
-  const isAdmin = Boolean(userDoc.isAdmin)
+  const isAdmin = resolveIsAdmin(userDoc)
   const { teamId, teamName } = extractTeamInfo(userDoc.team)
   const dto = {
     id: userDoc._id.toString(),

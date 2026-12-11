@@ -1,5 +1,6 @@
 import { Server } from 'socket.io'
 import { User } from '../models.js'
+import { resolveIsAdmin } from '../utils.js'
 import { verifyToken } from './auth.js'
 import { socketLogger } from './logger.js'
 
@@ -17,7 +18,9 @@ export function initSocket(server, clientOrigin) {
       }
 
       const payload = verifyToken(token)
-      const dbUser = await User.findById(payload.id).select('email fullName isAdmin isActive approvalStatus team')
+      const dbUser = await User.findById(payload.id)
+        .select('email fullName isAdmin isActive approvalStatus team')
+        .populate('team', 'name')
       if (
         !dbUser ||
         dbUser.isActive === false ||
@@ -32,8 +35,8 @@ export function initSocket(server, clientOrigin) {
         id: dbUser._id.toString(),
         email: dbUser.email,
         fullName: dbUser.fullName,
-        isAdmin: Boolean(dbUser.isAdmin),
-        teamId: dbUser.team ? dbUser.team.toString() : null,
+        isAdmin: resolveIsAdmin(dbUser),
+        teamId: dbUser.team?._id?.toString() || null,
       }
       return next()
     } catch {

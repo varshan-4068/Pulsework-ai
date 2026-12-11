@@ -7,6 +7,8 @@ import {
   toMemberDto,
   toNotificationDto,
   isAdminEmail,
+  isAdminTeamName,
+  resolveIsAdmin,
   emitNotification,
 } from '../server/utils.js'
 
@@ -201,6 +203,43 @@ describe('server/utils', () => {
         expect.objectContaining({ id: 'notif-99', title: 'Task Assigned', read: false }),
       )
       expect(result.read).toBe(false)
+    })
+  })
+
+  describe('isAdminTeamName and resolveIsAdmin', () => {
+    test('identifies Admin team name case-insensitively', () => {
+      expect(isAdminTeamName('Admin')).toBe(true)
+      expect(isAdminTeamName(' admin ')).toBe(true)
+      expect(isAdminTeamName('Engineering')).toBe(false)
+      expect(isAdminTeamName(null)).toBe(false)
+    })
+
+    test('grants admin access to any member of the Admin team', () => {
+      const adminTeamMember = {
+        _id: { toString: () => 'user-2' },
+        fullName: 'Second Admin',
+        email: 'second@example.com',
+        isAdmin: false,
+        team: { _id: { toString: () => 'team-admin' }, name: 'Admin' },
+      }
+
+      expect(resolveIsAdmin(adminTeamMember)).toBe(true)
+      expect(toAuthUser(adminTeamMember).isAdmin).toBe(true)
+      expect(toAuthUser(adminTeamMember).role).toBe('Admin')
+      expect(toMemberDto(adminTeamMember, true).isAdmin).toBe(true)
+    })
+
+    test('keeps non-Admin team members as non-admin when isAdmin is false', () => {
+      const engMember = {
+        _id: { toString: () => 'user-3' },
+        fullName: 'Regular Member',
+        email: 'member@example.com',
+        isAdmin: false,
+        team: { _id: { toString: () => 'team-eng' }, name: 'Engineering' },
+      }
+
+      expect(resolveIsAdmin(engMember)).toBe(false)
+      expect(toAuthUser(engMember).isAdmin).toBe(false)
     })
   })
 })

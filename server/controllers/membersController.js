@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 import { Notification, Team, User } from '../models.js'
-import { EMAIL_RE, emitNotification, toMemberDto } from '../utils.js'
+import { EMAIL_RE, emitNotification, isAdminEmail, isAdminTeamName, toMemberDto } from '../utils.js'
 
 export function createMembersController(getIO) {
   async function notifyAdminChange(
@@ -101,11 +101,14 @@ export function createMembersController(getIO) {
         return res.status(400).json({ message: 'Admin accounts do not require approval' })
       }
 
-      const role = typeof req.body?.role === 'string' && req.body.role.trim() ? req.body.role.trim() : existing.role || 'Member'
+      const isAdminTeam = isAdminTeamName(teamDoc.name)
+      const requestedRole = typeof req.body?.role === 'string' ? req.body.role.trim() : ''
+      const role = requestedRole || (isAdminTeam ? 'Admin' : existing.role || 'Member')
       existing.approvalStatus = 'approved'
       existing.isActive = true
       existing.deactivatedAt = null
       existing.team = teamDoc._id
+      existing.isAdmin = isAdminTeam || isAdminEmail(existing.email)
       existing.role = role
       await existing.save()
       await existing.populate('team', 'name')
@@ -171,6 +174,9 @@ export function createMembersController(getIO) {
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({ message: 'Invalid member ID' })
       }
+      const existing = await User.findById(req.params.id).select('-passwordHash')
+      if (!existing) return res.status(404).json({ message: 'Member not found' })
+
       const { name, role, email, status, teamId } = req.body
       const updates = {}
       if (typeof name === 'string' && name.trim()) updates.fullName = name.trim()
@@ -182,10 +188,12 @@ export function createMembersController(getIO) {
         }
         updates.email = normalized
       }
+      const effectiveEmail = updates.email || existing.email
       if (status === 'Active' || status === 'Away') updates.status = status
       if (teamId !== undefined) {
         if (!teamId) {
           updates.team = null
+          updates.isAdmin = isAdminEmail(effectiveEmail)
         } else {
           if (!mongoose.isValidObjectId(teamId)) {
             return res.status(400).json({ message: 'Invalid team ID' })
@@ -194,7 +202,12 @@ export function createMembersController(getIO) {
           if (!teamDoc) {
             return res.status(404).json({ message: 'Team not found' })
           }
+          const isAdminTeam = isAdminTeamName(teamDoc.name)
           updates.team = teamDoc._id
+          updates.isAdmin = isAdminTeam || isAdminEmail(effectiveEmail)
+          if (isAdminTeam && (!updates.role || updates.role === 'Member') && existing.role === 'Member') {
+            updates.role = 'Admin'
+          }
         }
       }
 

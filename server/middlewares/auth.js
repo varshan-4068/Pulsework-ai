@@ -1,5 +1,6 @@
 import { verifyToken } from '../config/auth.js'
 import { User } from '../models.js'
+import { resolveIsAdmin } from '../utils.js'
 
 export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || ''
@@ -31,7 +32,7 @@ export async function requireAuth(req, res, next) {
       id: dbUser._id.toString(),
       email: dbUser.email,
       fullName: dbUser.fullName,
-      isAdmin: Boolean(dbUser.isAdmin),
+      isAdmin: resolveIsAdmin(dbUser),
       teamId: dbUser.team?._id?.toString() || null,
       teamName: dbUser.team?.name || '',
     }
