@@ -211,6 +211,8 @@ describe('server/utils', () => {
     test('identifies Admin team name case-insensitively', () => {
       expect(isAdminTeamName('Admin')).toBe(true)
       expect(isAdminTeamName(' admin ')).toBe(true)
+      expect(isAdminTeamName('Admins')).toBe(true)
+      expect(isAdminTeamName('Admin Team')).toBe(true)
       expect(isAdminTeamName('Engineering')).toBe(false)
       expect(isAdminTeamName(null)).toBe(false)
     })

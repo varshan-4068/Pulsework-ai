@@ -29,7 +29,10 @@ export function toDto(doc) {
 }
 
 export function isAdminTeamName(teamName) {
-  return typeof teamName === 'string' && teamName.trim().toLowerCase() === 'admin'
+  return (
+    typeof teamName === 'string' &&
+    /^admin(?:s|\s+team|istrator|istrators)?$/i.test(teamName.trim())
+  )
 }
 
 export function resolveIsAdmin(userDoc) {

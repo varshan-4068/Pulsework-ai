@@ -174,7 +174,9 @@ export function createTeamsController(getIO) {
 }
 
 export async function ensureExistingMembersHaveTeam() {
-  const adminTeams = await Team.find({ name: { $regex: /^admin$/i } }).sort({ createdAt: 1 })
+  const adminTeams = await Team.find({
+    name: { $regex: /^admin(?:s|\s+team|istrator|istrators)?$/i },
+  }).sort({ createdAt: 1 })
   let adminTeam = adminTeams[0] || null
   if (!adminTeam) {
     adminTeam = await Team.create({
